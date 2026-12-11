@@ -119,11 +119,12 @@ Need help using the app? See [SUPPORT.md](SUPPORT.md).
 
 AppFiler is free and will stay free, with nothing held back for donors. If it's useful to you, the most valuable support is a clear bug report, a rule for the starter file, or a word to someone who'd like it.
 
-If you'd also like to donate, Bitcoin is welcome through the project's BTCPay Server page:
+If you'd also like to donate, Bitcoin is welcome. See
+[DONATE.md](DONATE.md) for the address and a QR code.
 
-*Donation page coming soon.*
-
-BTCPay Server is free, open-source and self-hosted. It creates a new address for every donation, so donations can't be linked to each other, and no account or email address is needed.
+The address is signed with my GPG key, so you can check it came from
+me and hasn't been altered before you send anything. No account or
+email address is needed.
 
 ## Licence
 
