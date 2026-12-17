@@ -26,7 +26,7 @@ AppFiler aims to bring that workflow back, rebuilt for current Android.
 
 ## Privacy first
 
-An app organizer sees every app you have installed and which ones you open. That list is more revealing than it looks: your bank, your health apps, your faith, your messaging apps and your VPN together form a profile, and one distinctive enough to pick a single phone out of millions. Giving an app organizer internet access is like connecting your keyboard to the internet—there's nothing to gain and everything to lose.
+An app organizer sees every app you have installed and which ones you open. That list is more revealing than it looks: your bank, your health apps, your faith, your messaging apps and your VPN together form a fingerprint, one distinctive enough to pick a single phone out of millions. Giving an app organizer internet access is like connecting your keyboard to the internet—there's nothing to gain and everything to lose.
 
 So the rules are fixed from day one:
 
@@ -86,7 +86,7 @@ apksigner verify --print-certs AppFiler-<version>.apk
 
 The certificate fingerprint above identifies who signed the app, and it never changes. Each release also lists a SHA-256 checksum of the APK file itself, which identifies that one download. Both are useful, but they answer different questions.
 
-**A build signed with any other key isn't ours.** The GPL lets anyone rebuild and redistribute the app, which is as it should be, but a copy signed with a different key comes from whoever built it, not from this project. That includes repositories that build and sign apps with their own keys.
+**A build signed with any other key isn't ours.** The GPL lets anyone rebuild and redistribute the app, which is as it should be, but a copy signed with a different key comes from whoever built it, not from this project. That includes repositories that build and sign apps with their own keys, such as F-Droid.
 
 ## Checking the claims yourself
 
@@ -134,11 +134,14 @@ Need help using the app? See [SUPPORT.md](SUPPORT.md).
 
 AppFiler is free and will stay free, with nothing held back for donors. If it's useful to you, the most valuable support is a clear bug report, a rule for the starter file, or a word to someone who'd like it.
 
-If you'd also like to donate, Bitcoin is welcome through the project's BTCPay Server page:
+If you'd also like to donate, Bitcoin is welcome. See
+[DONATE.md](DONATE.md) for the address and a QR code.
 
-*Donation page coming soon.*
+The address is signed with my GPG key, so you can check it came from
+me and hasn't been altered before you send anything. No account or
+email address is needed.
 
-BTCPay Server is free, open-source and self-hosted. It creates a new address for every donation, so donations can't be linked to each other, and no account or email address is needed.
+For help using AppFiler, ask on the forum: https://discuss.appfiler.org
 
 ## Licence
 
