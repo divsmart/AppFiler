@@ -15,9 +15,8 @@ Check the existing issues first. If someone has already reported the same proble
 
 ## Have a question or an idea?
 
-Use [Discussions](../../discussions) for questions about using the app, ideas for features, and sharing your rule files. Ideas that gather support there become issues.
+Use the AppFiler forum, https://discuss.appfiler.org, for questions about using the app, ideas for features, and sharing your rule files. Ideas that gather support there become issues. Bug reports still go in [Issues](../../issues), as above.
 
-You'll also find people using AppFiler in the GrapheneOS forum.
 
 ## Found a security problem?
 
@@ -32,7 +31,7 @@ Only official builds are supported, the ones signed with the key whose fingerpri
 ## Please don't
 
 - send questions by email or private message. Answers given in public help the next person with the same question.
-- post your full app list or exported label file in public. It says a lot about you. If a file is needed to reproduce a problem, cut it down to the lines that matter.
+- post your full app list or export file in public. It says a lot about you. If a file is needed to reproduce a problem, cut it down to the lines that matter.
 
 ## Want to support the project?
 
