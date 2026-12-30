@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.appfiler.data
+
+import org.appfiler.tags.TagNameResult
+
+/**
+ * The only place that writes tags. Every change runs in one transaction and
+ * returns its [UndoAction], so undo never needs a confirmation dialog.
+ *
+ * It keeps one invariant on every write: a pair (app, tag) is never in both
+ * app_tag and app_tag_removed (docs/plans/milestone-2.md, §4).
+ *
+ * The calls block, so callers run them off the main thread.
+ */
+class TagRepository(private val db: AppFilerDatabase) {
+    private val dao = db.tagDao()
+
+    private fun <T> transaction(block: () -> T): T = db.runInTransaction<T> { block() }
+
+    /** Creates a tag at the end of the list. Returns its id and the undo. */
+    fun createTag(name: TagNameResult.Valid): Pair<Long, UndoAction> = transaction {
+        val id = dao.insertTag(
+            TagEntity(name = name.name, nameKey = name.key, position = Positions.append(dao.maxTagPosition())),
+        )
+        id to UndoAction.DeleteCreatedTag(id)
+    }
+
+    fun renameTag(tagId: Long, name: TagNameResult.Valid): UndoAction = transaction {
+        val old = requireNotNull(dao.getTag(tagId)) { "No tag $tagId" }
+        dao.updateTag(old.copy(name = name.name, nameKey = name.key))
+        UndoAction.RestoreTagRow(old)
+    }
+
+    /** Deletes a tag with its assignments and removal records, keeping all of them for undo. */
+    fun deleteTag(tagId: Long): UndoAction = transaction {
+        val tag = requireNotNull(dao.getTag(tagId)) { "No tag $tagId" }
+        val undo = UndoAction.RestoreDeletedTag(tag, dao.getAppsInTag(tagId), dao.getRemovedForTag(tagId))
+        dao.deleteTag(tagId)
+        undo
+    }
+
+    /**
+     * The user adds [tagId] to [apps]: one app, or a multi-select. An app
+     * without the tag gets it at the end of the tag, with source "user", and
+     * any removal record for the pair goes. An app that already has the tag
+     * is left exactly as it is.
+     */
+    fun addTag(apps: Collection<AppKey>, tagId: Long): UndoAction = transaction {
+        val snapshots = apps.distinct().map { snapshot(tagId, it) }
+        for (pair in snapshots) {
+            if (pair.appTag != null) continue
+            dao.deleteRemoved(pair.app.packageName, pair.app.activityName, tagId)
+            dao.insertAppTag(
+                AppTagEntity(
+                    packageName = pair.app.packageName,
+                    activityName = pair.app.activityName,
+                    tagId = tagId,
+                    position = Positions.append(dao.maxAppPosition(tagId)),
+                    source = TagSource.USER,
+                ),
+            )
+        }
+        UndoAction.RestorePairs(snapshots)
+    }
+
+    /**
+     * The user removes [tagId] from [apps]: one app, or a multi-select. Each
+     * app that had the tag loses it and gets a removal record, so rules never
+     * put it back. An app that didn't have the tag gets no record: the user
+     * didn't remove anything from it.
+     */
+    fun removeTag(apps: Collection<AppKey>, tagId: Long): UndoAction = transaction {
+        val snapshots = apps.distinct().map { snapshot(tagId, it) }
+        for (pair in snapshots) {
+            if (pair.appTag == null) continue
+            dao.deleteAppTag(pair.app.packageName, pair.app.activityName, tagId)
+            if (pair.removed == null) {
+                dao.insertRemoved(AppTagRemovedEntity(pair.app.packageName, pair.app.activityName, tagId))
+            }
+        }
+        UndoAction.RestorePairs(snapshots)
+    }
+
+    /** Moves a tag in the list of tags, renumbering them all. */
+    fun moveTag(tagId: Long, move: Move): UndoAction = transaction {
+        val tags = dao.getTags()
+        val tag = requireNotNull(tags.firstOrNull { it.id == tagId }) { "No tag $tagId" }
+        val reordered = Positions.move(tags, tag, move)
+        dao.updateTags(reordered.mapIndexed { i, t -> t.copy(position = i) })
+        UndoAction.RestoreTagPositions(tags)
+    }
+
+    /**
+     * Moves an app within a tag among the apps for which [isVisible] is true,
+     * renumbering the whole tag. Hidden apps, such as disabled ones, keep their
+     * place relative to their neighbours.
+     */
+    fun moveApp(tagId: Long, app: AppKey, move: Move, isVisible: (AppKey) -> Boolean = { true }): UndoAction =
+        transaction {
+            val rows = dao.getAppsInTag(tagId)
+            val row = requireNotNull(rows.firstOrNull { it.key == app }) { "$app doesn't have tag $tagId" }
+            val reordered = Positions.move(rows, row, move) { isVisible(it.key) }
+            dao.updateAppTags(reordered.mapIndexed { i, r -> r.copy(position = i) })
+            UndoAction.RestoreAppPositions(rows)
+        }
+
+    /** Applies the inverse of a change, in one transaction. */
+    fun undo(action: UndoAction): Unit = transaction {
+        when (action) {
+            is UndoAction.RestorePairs -> action.pairs.forEach(::restore)
+            is UndoAction.DeleteCreatedTag -> dao.deleteTag(action.tagId)
+            is UndoAction.RestoreTagRow -> dao.updateTag(action.tag)
+            is UndoAction.RestoreDeletedTag -> {
+                dao.insertTag(action.tag)
+                action.appTags.forEach(dao::insertAppTag)
+                action.removed.forEach(dao::insertRemoved)
+            }
+            is UndoAction.RestoreTagPositions -> dao.updateTags(action.tags)
+            is UndoAction.RestoreAppPositions -> dao.updateAppTags(action.rows)
+        }
+    }
+
+    private fun snapshot(tagId: Long, app: AppKey) = PairSnapshot(
+        app = app,
+        tagId = tagId,
+        appTag = dao.getAppTag(app.packageName, app.activityName, tagId),
+        removed = dao.getRemoved(app.packageName, app.activityName, tagId),
+    )
+
+    /** Puts one pair back exactly as its snapshot was, in both tables. */
+    private fun restore(pair: PairSnapshot) {
+        dao.deleteAppTag(pair.app.packageName, pair.app.activityName, pair.tagId)
+        dao.deleteRemoved(pair.app.packageName, pair.app.activityName, pair.tagId)
+        pair.appTag?.let(dao::insertAppTag)
+        pair.removed?.let(dao::insertRemoved)
+    }
+
+    private val AppTagEntity.key get() = AppKey(packageName, activityName)
+}

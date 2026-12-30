@@ -45,4 +45,34 @@ interface TagDao {
 
     @Query("SELECT * FROM app_tag_removed WHERE tag_id = :tagId ORDER BY package_name, activity_name")
     fun getRemovedForTag(tagId: Long): List<AppTagRemovedEntity>
+
+    @Query("SELECT MAX(position) FROM tag")
+    fun maxTagPosition(): Int?
+
+    @Query("SELECT MAX(position) FROM app_tag WHERE tag_id = :tagId")
+    fun maxAppPosition(tagId: Long): Int?
+
+    @Query("SELECT * FROM app_tag WHERE package_name = :packageName AND activity_name = :activityName AND tag_id = :tagId")
+    fun getAppTag(packageName: String, activityName: String, tagId: Long): AppTagEntity?
+
+    @Query("SELECT * FROM app_tag_removed WHERE package_name = :packageName AND activity_name = :activityName AND tag_id = :tagId")
+    fun getRemoved(packageName: String, activityName: String, tagId: Long): AppTagRemovedEntity?
+
+    @Query("DELETE FROM app_tag WHERE package_name = :packageName AND activity_name = :activityName AND tag_id = :tagId")
+    fun deleteAppTag(packageName: String, activityName: String, tagId: Long): Int
+
+    @Query("DELETE FROM app_tag_removed WHERE package_name = :packageName AND activity_name = :activityName AND tag_id = :tagId")
+    fun deleteRemoved(packageName: String, activityName: String, tagId: Long): Int
+
+    @Update
+    fun updateAppTags(rows: List<AppTagEntity>): Int
+
+    @Update
+    fun updateTags(tags: List<TagEntity>): Int
+
+    @Query("SELECT * FROM app_tag ORDER BY tag_id, position")
+    fun getAllAppTags(): List<AppTagEntity>
+
+    @Query("SELECT * FROM app_tag_removed ORDER BY tag_id, package_name, activity_name")
+    fun getAllRemoved(): List<AppTagRemovedEntity>
 }

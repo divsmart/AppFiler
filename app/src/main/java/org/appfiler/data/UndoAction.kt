@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.appfiler.data
+
+/** One app: one launcher activity of one package. */
+data class AppKey(val packageName: String, val activityName: String)
+
+/**
+ * The state of one (app, tag) pair before a change: its app_tag row and its
+ * app_tag_removed row, either or both of which may be absent.
+ */
+data class PairSnapshot(
+    val app: AppKey,
+    val tagId: Long,
+    val appTag: AppTagEntity?,
+    val removed: AppTagRemovedEntity?,
+)
+
+/**
+ * The inverse of one change, so the change can be undone exactly: the same
+ * rows, ids, positions and sources as before. Applied by
+ * [TagRepository.undo] in one transaction. Held only in memory, so it's lost
+ * if the process dies, which is accepted (docs/plans/milestone-2.md, §4).
+ */
+sealed interface UndoAction {
+    /** Puts every pair back to its snapshot, in both tables. */
+    data class RestorePairs(val pairs: List<PairSnapshot>) : UndoAction
+
+    /** Undoes creating a tag. */
+    data class DeleteCreatedTag(val tagId: Long) : UndoAction
+
+    /** Undoes a rename. */
+    data class RestoreTagRow(val tag: TagEntity) : UndoAction
+
+    /** Undoes deleting a tag: the tag under its old id, and all its rows. */
+    data class RestoreDeletedTag(
+        val tag: TagEntity,
+        val appTags: List<AppTagEntity>,
+        val removed: List<AppTagRemovedEntity>,
+    ) : UndoAction
+
+    /** Undoes a reorder of tags. */
+    data class RestoreTagPositions(val tags: List<TagEntity>) : UndoAction
+
+    /** Undoes a reorder of apps within a tag. */
+    data class RestoreAppPositions(val rows: List<AppTagEntity>) : UndoAction
+}
