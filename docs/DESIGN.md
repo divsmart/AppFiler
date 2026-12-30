@@ -15,7 +15,7 @@ These are fixed. Any change that breaks one is wrong, however useful it seems.
 - No `INTERNET` permission, and no library that brings network code with it
 - No `QUERY_ALL_PACKAGES`; app discovery uses a `<queries>` element for `MAIN`/`LAUNCHER` intents only
 - No usage-access, storage or other runtime permissions—the goal is zero permissions the user has to approve
-- No proprietary dependencies: Kotlin, AndroidX and Jetpack Compose only, all Apache 2.0
+- No proprietary dependencies. What ships in the APK is Kotlin, AndroidX and Jetpack Compose only, all Apache 2.0. Build and test tools that never ship may use other free, GPL-compatible licences, plus JUnit's EPL-1.0. Every dependency, shipped or not, needs the maintainer's approval first
 - No self-updating code
 - `android:allowBackup="false"`, plus data-extraction rules that exclude everything (Android 12+), so nothing goes to cloud backup
 - No data leaves the app except through an export the user starts and saves through the system file picker
@@ -39,17 +39,30 @@ API 26 is the floor because three things the design depends on arrived in it: `P
 
 - **App**: identified by package name plus launcher activity, since one package can have more than one launcher icon. Name and icon are read from the system each time, never stored.
 - **Tag**: a name chosen by the user, with an order and an optional icon or colour.
-- **Assignment**: links an app to a tag. Many-to-many: an app can have any number of tags.
+- **Assignment**: links an app to a tag. Many-to-many: an app can have any number of tags. Each assignment records its source (user, rule or category) and the app's position within the tag.
+- **Removed tag**: a record that the user removed a tag from an app by hand, so rules and categories never put it back. It's in the schema from version 1.
 - **Rule**: a pattern and a tag, from the rule file.
 - **Launch count**: per app, counting only launches made through AppFiler. Used for "most used" sorting.
 
-Storage is Room (AndroidX) in the app's private storage. The database schema is exported and versioned from the first release. Every schema change ships with a migration and a test that it keeps existing tags, and destructive migrations are never used.
+**Tag names** have at most 20 user-visible characters: an emoji, a flag or an accented letter counts as one. The limit is a single constant in the app, not a database constraint. Spaces are allowed. Names are unique ignoring case, and can't contain tabs, newlines or other control characters, which would break the rule file's line format.
+
+Storage is Room 2.x (AndroidX) in the app's private storage, with its code generated at build time by KSP. The database schema is exported and versioned from the first release. Every schema change ships with a migration and a test that it keeps existing tags, and destructive migrations are never used.
 
 ## How things work
 
 **Finding apps.** Query the package manager for activities matching `MAIN`/`LAUNCHER`. That's every app with a launcher icon, and nothing else. Apps with no launcher activity never appear, and the README says so, so nobody expects more.
 
-**New installs.** On each start, call `getChangedPackages()` with the last sequence number seen. New apps are matched against the rules; anything no rule matches goes to the "Other Apps" inbox. Uninstalled apps are removed from their tags. An updated app keeps its tags. No permanent broadcast receiver is needed.
+**New installs.** On each start, call `getChangedPackages()` with the last sequence number seen. New apps are matched against the rules; anything no rule matches goes to the "Other Apps" inbox. No permanent broadcast receiver is needed.
+
+Sequence numbers restart when the phone reboots, so the last one is stored with the boot count (`Settings.Global.BOOT_COUNT`). If the boot count has changed, the stored number is ignored and AppFiler compares the full launcher query with the apps it knows. `getChangedPackages()` only ever adds apps to the inbox. It never causes a deletion.
+
+**Updates, disabled, archived and uninstalled apps.** Each time AppFiler comes to the foreground, it compares the full launcher query with its stored tags. An app missing from that query is never taken as uninstalled on that evidence alone.
+
+- An updated app keeps its tags. If an update renames the app's only launcher activity, the tags move to the new one.
+- A disabled app, or an archived one (Android 15+), is hidden but keeps its tags. Re-enabling or restoring it brings it back where it was.
+- Only a real uninstall removes tags. It's confirmed by asking the package manager about that package: it must report the package as not installed twice, about 5 seconds apart, while AppFiler stays on screen. If AppFiler leaves the screen first, nothing is deleted, and the next refresh starts again.
+- A failed or empty query, or one that doesn't include AppFiler itself, changes nothing.
+- Without `QUERY_ALL_PACKAGES`, "not installed" also covers an app that an update has made invisible, by removing its launcher icon. That app loses its tags, after the same two checks. It has no launcher icon at that point, so it couldn't appear in AppFiler anyway.
 
 **Automatic tagging.** Rules first, then Android's own category (game, audio, video, image, social, news, maps, productivity) for apps whose developer set one. See "Interaction design" for how user choices take priority.
 
@@ -65,27 +78,37 @@ A scrolling tab column beside a scrolling app grid in the same widget must be te
 
 The aim: organizing should be close to effortless. The user should rarely have to file anything by hand, and when they do, it should take one or two taps.
 
-**Automation first.** On first run, rules and Android's categories file every app they can. The app reports the result ("48 apps filed, 12 waiting in the inbox") rather than presenting everything unsorted.
+**First use.** AppFiler opens straight on the list of apps, with one short hint: "Long-press an app to tag it." The hint goes once any app has a tag. There's no welcome screen and no tour.
+
+**Tapping an app opens it. Long-pressing it opens its tag sheet**, so tagging an app takes two taps: long-press, then tap the tag.
+
+**Automation first.** From milestone 5, on first run, rules and Android's categories file every app they can. The app reports the result ("48 apps filed, 12 waiting in the inbox") rather than presenting everything unsorted.
 
 **The inbox is the to-do list.** Untagged apps wait in "Other Apps", each showing suggested tags as chips. One tap accepts a suggestion. An empty inbox means everything is organized.
 
 **Tag chips for filing.** Each app shows its tags as chips that toggle on and off with a tap. Because an app can carry several tags, chips are faster than dragging an app to each tag in turn.
 
-**Multi-select.** Long-press to select several apps, then apply or remove a tag for all of them in one action.
+**Multi-select.** From an app's tag sheet, "Select more apps" starts selecting. Then a tag can be applied to, or removed from, all of them in one action.
+
+**The tag sheet remembers how it opened.** Turning a tag back to how it was when the sheet opened restores exactly what was there, for one app or a selection: an app turned off and on again keeps its place in the tag and the source of its tag, and a tag turned on and off again leaves no record of a removal.
 
 **AppFiler learns from manual filing.** When the user files an app by hand, AppFiler offers to turn that into a rule, for example: "File other apps from dev.soupslurpr under Writing too?" Accepting adds a line to the rule file. Declining changes nothing, and the app can be told not to ask again for that developer.
 
 **Drag and drop for ordering.** Drag to reorder apps within a tag and the tags themselves; widgets follow that order. Dragging an app onto a tag also files it, as a shortcut. Home-screen widgets can't support dragging inside them (Android only lets launchers move or resize a whole widget), so all rearranging happens in AppFiler.
 
-**Undo instead of confirmations.** Every change can be undone for a few seconds, so no action needs an "Are you sure?" dialog.
+**Undo instead of confirmations.** Every change can be undone for a few seconds, so no action needs an "Are you sure?" dialog. Changes made in the tag sheet are undone together, from one "Undo" shown when the sheet closes.
 
 **Tags created in place.** A new tag can be created from inside the chip list, without leaving the current screen.
 
-**Accessible alternatives.** Every drag action has a long-press menu equivalent ("Add to tag…", "Remove from tag", "Move up/down") for people who can't drag easily or use a screen reader.
+**Accessible alternatives.** Every drag action has a menu equivalent for people who can't drag easily or use a screen reader. The tag sheet (on long-press) and the tag actions offer "Move up", "Move down", "Move to top" and "Move to bottom", and TalkBack offers the same as custom actions.
+
+**Accessibility.** AppFiler follows the system theme, light or dark, with the wallpaper colours on Android 12+, and the system font size, with nothing cut off at the largest size. Touch targets are at least 48dp. Every control has a TalkBack label, and a selection or a change is announced.
 
 **User choices win.** Tags the user sets or removes by hand are never overridden by rules or categories. Each tag on an app records where it came from: user, rule or category.
 
 Drag-to-reorder must be built with what Compose provides, without adding a reordering library, in line with the dependency rule.
+
+Dragging an app onto a tag to file it isn't part of milestone 2. When it's built is still to be decided.
 
 ## Rule file format (draft)
 
@@ -110,7 +133,7 @@ The line format is decided (see "Decisions"). Details not yet settled, such as t
 Each milestone ends with a working build installed on a real phone, and the hard constraints checked.
 
 1. **Skeleton.** Empty Compose app, final app ID, manifest with no permissions, release signing set up. Builds and installs.
-2. **App list and tags.** List launchable apps; create, rename, reorder and delete tags (including in place from the chip list); assign apps with tag chips and multi-select; drag to reorder; long-press menu equivalents; undo.
+2. **App list and tags.** List launchable apps; create, rename, reorder and delete tags (including in place from the chip list); assign apps with tag chips and multi-select; drag to reorder; menu equivalents; undo; the first-use hint. The plan is `docs/plans/milestone-2.md`.
 3. **Widgets.** One widget type with optional tag tabs, opening apps in the order set in AppFiler. Starts with a throwaway test widget on the Pixel (scrolling tab column beside a scrolling grid).
 4. **Inbox.** New-install detection and the "Other Apps" view, with suggested-tag chips.
 5. **Rules.** Rule file parsing, automatic tagging, Android-category fallback, the first-run summary, and offering to turn manual filing into rules.
@@ -122,9 +145,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
 
 - **Rule file pattern syntax**: whether a trailing `*` prefix match is enough, pending feedback.
 - **Widgets library**: Glance or `RemoteViews` (milestone 3).
-- **Tag names with spaces in the rule file**: proposal: everything after the first run of whitespace is the tag name, so `app.id   Bible study` works.
-- **Disabled apps**: proposal: hide them from tags and widgets but keep their tags, so re-enabling an app brings it back where it was.
-- **Work profiles and secondary users**: which profiles AppFiler supports. Until decided, it's tested in the main profile only, and anything else isn't treated as a bug.
+- **Tag names with spaces in the rule file**: spaces in tag names are allowed (see "Decisions"). Proposal for the rule file: everything after the first run of whitespace is the tag name, so `app.id   Bible study` works.
 
 ## Decisions
 
@@ -133,6 +154,15 @@ Each milestone ends with a working build installed on a real phone, and the hard
 - **2026-11-26: tags, not labels.** AppFiler calls them tags. Tags is the modern word (hashtags, tag clouds, Kvaesitso's tags), shorter on widgets and buttons, and makes it clear one app can carry several. Labels came from Apps Organizer/Apps2Org, whose README already called it "label/tag based". Agreed in the open on the forum: https://discuss.appfiler.org/d/6-tags-or-labels
 - **2026-11-26: one widget type, with optional tag tabs.** This settles the old open question of one widget per tag versus one widget with tag tabs: the single widget type does both, depending on how many tags it's given to show. See "Widgets" under "How things work". Thanks to DryfterX for the mockup in [GitHub Discussion #4](https://github.com/divsmart/AppFiler/discussions/4).
 - **2026-11-27: release signing key created.** Details under "Release and signing". The fingerprint is published now, ahead of the first release, so it can be checked against every future build.
+- **2026-12-30: milestone 2 plan approved.** Decided by the maintainer. The details are in `docs/plans/milestone-2.md`. In summary:
+  - **Dependency licences.** "Apache 2.0 only" covers what ships in the APK. Build and test tools may use other free, GPL-compatible licences, plus JUnit's EPL-1.0, because it's never shipped. Each still needs approval.
+  - **Room 2.8, with KSP.** Approved as the storage library and its build-time code generator.
+  - **Schema version 1** records each assignment's source, and the tags the user removed by hand.
+  - **Tag names**: at most 20 user-visible characters, spaces allowed (see "Data model").
+  - **Disabled and archived apps** are hidden and keep their tags. Only an uninstall confirmed twice removes them (see "How things work").
+  - **Work profiles and other users**: AppFiler shows the apps of the profile it runs in. Each profile's copy has its own tags, and there's no cross-profile view. It's tested in the main profile only, and other profiles aren't treated as bugs.
+  - **First use, tap and long-press, accessibility**: see "Interaction design".
+  - **No F-Droid distribution.** AppFiler isn't distributed through F-Droid.
 
 ## Release and signing
 

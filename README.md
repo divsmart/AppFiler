@@ -34,7 +34,7 @@ So the rules are fixed from day one:
 - **Sees only launchable apps.** It asks Android only for apps that have a launcher icon, which is all it needs. It never requests `QUERY_ALL_PACKAGES`. Apps with no launcher icon, such as some system components, don't appear in AppFiler at all.
 - **No usage-access permission.** "Most used" sorting counts only the apps you open *through AppFiler*, never your system-wide usage history.
 - **No storage permission.** Exports and imports go through Android's own file picker, which grants access to the one file you choose.
-- **No proprietary code.** No Google Play Services, Firebase, analytics or crash reporting. The only dependencies are Kotlin, AndroidX and Jetpack Compose, all under the Apache 2.0 licence.
+- **No proprietary code.** No Google Play Services, Firebase, analytics or crash reporting. The only dependencies shipped in the app are Kotlin, AndroidX and Jetpack Compose, all under the Apache 2.0 licence.
 - **No automatic cloud backup.** Tags and rules stay in the app's private storage until *you* export them.
 - **No built-in updater.** The app never checks for updates or downloads anything. Updates come through Obtainium or an app store, where you stay in control.
 

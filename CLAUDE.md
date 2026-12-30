@@ -14,10 +14,12 @@ file must be updated to match.
 - **No runtime permissions.** No usage access, no storage, nothing the user has
   to approve. The goal is zero permissions of any kind in the built APK.
 - **No proprietary dependencies.** No Google Play Services, Firebase, analytics,
-  crash reporting or ad SDKs. Only Kotlin, AndroidX and Jetpack Compose
-  (Apache 2.0).
+  crash reporting or ad SDKs. What ships in the APK is only Kotlin, AndroidX
+  and Jetpack Compose (Apache 2.0). Build and test tools that never ship may
+  use other free, GPL-compatible licences, plus JUnit's EPL-1.0.
 - **No new dependency of any kind without the maintainer's explicit approval**,
-  even from AndroidX. Ask first, and say what it pulls in transitively.
+  even from AndroidX, and including build and test tools. Ask first, and say
+  what it pulls in transitively and under which licences.
 - **No self-updating code.** The app never checks for or downloads updates.
 - **No cloud backup.** `android:allowBackup="false"` stays, and
   `res/xml/data_extraction_rules.xml` must keep excluding every domain from
