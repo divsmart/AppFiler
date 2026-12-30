@@ -113,13 +113,15 @@ It returns either `Skipped`, with the reason, when nothing may change (§3), or 
 
 A small plain-Kotlin `UninstallCheck` holds the first-`NotFound` times between refreshes. It clears them on `ON_STOP`, and says when the next recheck is due. The ViewModel runs that recheck in a coroutine that is cancelled on `ON_STOP`. So every row of the table above, and every rule of the second check, is a JVM unit test with a fake clock.
 
-**Pixel checks for decision 4.** These need tagging in the UI, so they're in steps 8, 9 and 13 (§8). Step 8 checks tags in the "All" view. The parts marked *(step 9)* need a tag view, which step 9 builds. For a test app, use any installed user app. Get its APK with `adb shell pm path <pkg>` and `adb pull`, using `install-multiple` if it has splits.
+**Pixel checks for decision 4.** These need tagging in the UI, so they're in steps 8, 9 and 13 (§8). Step 8 checks tags in the "All" view. The parts marked *(step 9)* need a tag view, which step 9 builds.
+
+**Test app rule (set by the maintainer on 2026-12-30).** Every disable, archive, update, uninstall and reinstall check, in this step and every later one, uses only the throwaway test app in `~/Projets/AppFiler-testapp`, outside the repository: package `org.appfiler.testapp`, one launcher icon, no permissions, no dependency beyond the Android platform. It's built by its `build.sh` with the SDK's own tools (`aapt2`, `javac`, `d8`, `apksigner`), and `./build.sh 2` gives a higher version for the update checks. **No other app on the Pixel is ever disabled, archived, uninstalled or reinstalled**, except AppFiler debug and its own test APK. Where the table below says `<pkg>`, it means `org.appfiler.testapp`, and `<apk>` means one of its builds. The "Real store update" row below would update another app, so it conflicts with this rule; it's on hold until the maintainer decides.
 
 | Case | How to produce it | Expected |
 |---|---|---|
 | Update, AppFiler closed | Tag the app, close AppFiler, `adb install -r <apk>` | Tags kept. *(step 9)* Its position in each tag kept. |
 | Update, AppFiler on screen | The same, with AppFiler open on the "All" view (the callback refresh fires mid-update). *(step 9)* Again, with AppFiler open on that tag's view. | Tags kept. The app may flicker out and back, and is never untagged. *(step 9)* In the tag view, it comes back at its position. |
-| Real store update | Update through Accrescent or Obtainium when one is pending | Tags kept |
+| Real store update *(on hold: it conflicts with the test app rule above)* | Update through Accrescent or Obtainium when one is pending | Tags kept |
 | Disabled | `adb shell pm disable-user --user 0 <pkg>` | Hidden from the list and its tags. `adb shell pm enable <pkg>` brings it back with the same tags. *(step 9)* In each tag view, it's back in the same place. |
 | Archived (Android 15+) | `adb shell pm archive <pkg>`, then restore it by reinstalling the APK with `adb install` | Hidden while archived. Back with its tags. **If GrapheneOS refuses `pm archive`** (it can need an installer that supports unarchiving), this case is covered by the reconciler unit test only, and I'll note that in the step. |
 | Uninstalled, AppFiler on screen | `adb uninstall <pkg>` while AppFiler shows it | It disappears at once. After about 5 seconds its tags are deleted: reinstalled, it appears untagged. |

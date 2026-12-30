@@ -2,7 +2,9 @@
 
 package org.appfiler.data
 
+import android.content.Context
 import androidx.room.Database
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
@@ -21,4 +23,22 @@ import androidx.room.TypeConverters
 @TypeConverters(TagSourceConverter::class)
 abstract class AppFilerDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
+
+    companion object {
+        @Volatile
+        private var instance: AppFilerDatabase? = null
+
+        /**
+         * The one database of the process, in the app's private storage
+         * (databases/appfiler.db), which the backup rules exclude.
+         */
+        fun get(context: Context): AppFilerDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    AppFilerDatabase::class.java,
+                    "appfiler.db",
+                ).build().also { instance = it }
+            }
+    }
 }

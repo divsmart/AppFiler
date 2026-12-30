@@ -2,11 +2,18 @@
 
 package org.appfiler.apps
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.Process
+import android.os.UserHandle
 import org.appfiler.data.AppKey
 
 /**
@@ -16,7 +23,8 @@ import org.appfiler.data.AppKey
  * it. The calls block, so callers run them off the main thread.
  */
 class InstalledApps(context: Context) {
-    private val pm = context.packageManager
+    private val context = context.applicationContext
+    private val pm = this.context.packageManager
 
     val ownPackage: String = context.packageName
 
@@ -43,6 +51,47 @@ class InstalledApps(context: Context) {
         PackageState.NotFound
     } catch (e: Exception) {
         PackageState.LookupFailed
+    }
+
+    /**
+     * Calls [onChange] with the package name whenever an app of this profile
+     * is installed, updated, removed or changed, while registered. Returns the
+     * function that unregisters it. A LauncherApps callback is not a broadcast
+     * receiver: it needs no permission and nothing in the manifest.
+     */
+    fun watchChanges(onChange: (packageName: String) -> Unit): () -> Unit {
+        val launcherApps = context.getSystemService(LauncherApps::class.java)
+        val me = Process.myUserHandle()
+        val callback = object : LauncherApps.Callback() {
+            override fun onPackageRemoved(packageName: String, user: UserHandle) {
+                if (user == me) onChange(packageName)
+            }
+
+            override fun onPackageAdded(packageName: String, user: UserHandle) {
+                if (user == me) onChange(packageName)
+            }
+
+            override fun onPackageChanged(packageName: String, user: UserHandle) {
+                if (user == me) onChange(packageName)
+            }
+
+            override fun onPackagesAvailable(packageNames: Array<String>, user: UserHandle, replacing: Boolean) {
+                if (user == me) packageNames.forEach(onChange)
+            }
+
+            override fun onPackagesUnavailable(packageNames: Array<String>, user: UserHandle, replacing: Boolean) {
+                if (user == me) packageNames.forEach(onChange)
+            }
+        }
+        launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
+        return { launcherApps.unregisterCallback(callback) }
+    }
+
+    /** The icon of one launcher activity, or the system's default icon if it can't be read. */
+    fun icon(key: AppKey): Drawable = try {
+        pm.getActivityIcon(ComponentName(key.packageName, key.activityName))
+    } catch (e: Exception) {
+        pm.defaultActivityIcon
     }
 
     // MATCH_DISABLED_COMPONENTS is what makes a disabled app findable at all;

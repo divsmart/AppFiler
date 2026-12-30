@@ -2,4 +2,17 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="app_name" translatable="false">AppFiler</string>
+
+    <!-- First use: shown above the list while no app has a tag. -->
+    <string name="hint_long_press">Long-press an app to tag it.</string>
+
+    <!-- TalkBack reads an app row with tags as one item: "Signal. Tags: Chat, Work." -->
+    <string name="app_row_with_tags">%1$s. Tags: %2$s.</string>
+    <!-- TalkBack: "Double-tap to open". -->
+    <string name="open_app">open</string>
+    <string name="open_app_failed">Couldn\'t open %1$s</string>
+
+    <!-- The list couldn't be read. Stored tags are untouched. -->
+    <string name="refresh_failed">Couldn\'t read the list of apps</string>
+    <string name="try_again">Try again</string>
 </resources>

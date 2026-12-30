@@ -105,6 +105,12 @@ class TagRepository(private val db: AppFilerDatabase) {
             UndoAction.RestoreAppPositions(rows)
         }
 
+    /** Every tag, in order. */
+    fun tags(): List<TagEntity> = dao.getTags()
+
+    /** Every assignment. */
+    fun assignments(): List<AppTagEntity> = dao.getAllAppTags()
+
     /** Every app with stored data, for the reconciler. */
     fun storedApps(): Set<AppKey> = dao.getStoredApps().mapTo(HashSet()) { AppKey(it.packageName, it.activityName) }
 
