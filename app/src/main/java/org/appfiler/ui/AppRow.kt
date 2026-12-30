@@ -3,7 +3,8 @@
 package org.appfiler.ui
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,15 +30,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
+import org.appfiler.data.AppKey
 
 /**
  * One app: its icon, its name and its tags as small chips, which wrap onto
  * more lines rather than being cut off. Nothing has a fixed height, so the
  * row grows with the font size. TalkBack reads it as one item.
+ *
+ * A tap opens the app. A long-press opens the tag sheet, and never also
+ * opens the app when the finger lifts.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun AppRow(item: AppListItem, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun AppRow(item: AppListItem, onOpen: () -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
     val label = item.app.label
     val description = if (item.tags.isEmpty()) {
         label
@@ -48,13 +53,18 @@ fun AppRow(item: AppListItem, onOpen: () -> Unit, modifier: Modifier = Modifier)
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clickable(onClickLabel = stringResource(R.string.open_app), onClick = onOpen)
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.open_app),
+                onClick = onOpen,
+                onLongClickLabel = stringResource(R.string.tag_app),
+                onLongClick = onLongPress,
+            )
             .semantics(mergeDescendants = true) { contentDescription = description }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        AppIcon(item)
+        AppIcon(item.app.key)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = label, style = MaterialTheme.typography.bodyLarge)
             if (item.tags.isNotEmpty()) {
@@ -69,14 +79,14 @@ fun AppRow(item: AppListItem, onOpen: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
+/** An app's icon, decorative: the text next to it always names the app. */
 @Composable
-private fun AppIcon(item: AppListItem) {
+fun AppIcon(key: AppKey) {
     val cache = IconCache.get(LocalContext.current)
-    val icon: ImageBitmap? by produceState(cache.peek(item.app.key), item.app.key) {
-        value = cache.load(item.app.key)
+    val icon: ImageBitmap? by produceState(cache.peek(key), key) {
+        value = cache.load(key)
     }
     val size = Modifier.size(IconCache.ICON_SIZE_DP.dp)
-    // Decorative: the row's description already names the app.
     icon?.let { Image(bitmap = it, contentDescription = null, modifier = size) } ?: Box(size)
 }
 

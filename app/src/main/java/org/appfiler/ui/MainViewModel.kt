@@ -3,6 +3,7 @@
 package org.appfiler.ui
 
 import android.app.Application
+import android.database.sqlite.SQLiteConstraintException
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -29,8 +30,10 @@ import org.appfiler.apps.UninstallCheck
 import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.AppKey
 import org.appfiler.data.AppTagEntity
+import org.appfiler.data.SheetEdits
 import org.appfiler.data.TagEntity
 import org.appfiler.data.TagRepository
+import org.appfiler.tags.TagNameResult
 import java.text.Collator
 import java.util.Comparator
 
@@ -45,6 +48,8 @@ data class AppListState(
     val showHint: Boolean = false,
     /** The last refresh was skipped: "Couldn't read the list of apps". */
     val refreshFailed: Boolean = false,
+    /** Every tag, in order: the sheet's chips, and the keys a new name must not repeat. */
+    val tags: List<TagEntity> = emptyList(),
 )
 
 /** Apps in alphabetical order for the user's language: accents and case sort as people expect. */
@@ -89,6 +94,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(AppListState())
     val state: StateFlow<AppListState> = _state.asStateFlow()
 
+    private val _sheet = MutableStateFlow<SheetUi?>(null)
+    /** The open tag sheet, or null. */
+    val sheet: StateFlow<SheetUi?> = _sheet.asStateFlow()
+
+    private val undoSlot = UndoSlot()
+    private val _undo = MutableStateFlow<PendingUndo?>(null)
+    /** The change the snackbar offers to undo, or null. */
+    val undo: StateFlow<PendingUndo?> = _undo.asStateFlow()
+
+    /** The open sheet's session. Only touched on [worker], so taps apply in order. */
+    private var sheetEdits: SheetEdits? = null
+    private var sheetItem: AppListItem? = null
+
     /** Everything started by onStart, cancelled together by onStop. Only touched on the main thread. */
     private var session: CoroutineScope? = null
     private var stopWatching: (() -> Unit)? = null
@@ -97,6 +115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The last query that could be used, kept to show while a refresh fails. Only touched on [worker]. */
     private var lastApps: List<LaunchableApp> = emptyList()
+    private var lastRefreshFailed = false
 
     fun onStart() {
         if (session != null) return
@@ -146,18 +165,99 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (query is QueryResult.Ok && query.apps.any { it.key.packageName == installed.ownPackage }) {
                 lastApps = query.apps
             }
-
-            val assignments = repository.assignments()
-            val tagNames = tagNamesByApp(repository.tags(), assignments)
-            AppListState(
-                loaded = true,
-                apps = sortApps(lastApps, Collator.getInstance()).map { AppListItem(it, tagNames[it.key].orEmpty()) },
-                showHint = showHint(assignments),
-                refreshFailed = result is ReconcileResult.Skipped,
-            )
+            lastRefreshFailed = result is ReconcileResult.Skipped
+            buildState()
         }
         _state.update { next }
         scheduleRecheck()
+    }
+
+    /** The list as stored now, without asking the system again. Runs on [worker]. */
+    private fun buildState(): AppListState {
+        val tags = repository.tags()
+        val assignments = repository.assignments()
+        val tagNames = tagNamesByApp(tags, assignments)
+        return AppListState(
+            loaded = true,
+            apps = sortApps(lastApps, Collator.getInstance()).map { AppListItem(it, tagNames[it.key].orEmpty()) },
+            showHint = showHint(assignments),
+            refreshFailed = lastRefreshFailed,
+            tags = tags,
+        )
+    }
+
+    /** Runs [write] on [worker], then shows the list, and the open sheet, as stored afterwards. */
+    private fun write(write: () -> Unit) {
+        viewModelScope.launch {
+            val (list, sheet) = withContext(worker) {
+                write()
+                val list = buildState()
+                list to sheetUi(list)
+            }
+            _state.update { list }
+            _sheet.update { if (it == null) null else sheet }
+        }
+    }
+
+    private fun sheetUi(list: AppListState): SheetUi? {
+        val edits = sheetEdits ?: return null
+        val item = sheetItem ?: return null
+        val current = list.apps.firstOrNull { it.app.key == item.app.key } ?: item
+        return SheetUi(current, list.tags.map { ChipUi(it.id, it.name, edits.chip(it.id)) })
+    }
+
+    /** A long-press: the tag sheet for one app, with a snapshot of its rows (decision A). */
+    fun openSheet(item: AppListItem) {
+        _sheet.update { SheetUi(item, emptyList()) }
+        write {
+            sheetItem = item
+            sheetEdits = repository.openSheet(listOf(item.app.key))
+        }
+    }
+
+    /** A tap on a tag's chip in the sheet, saved at once. */
+    fun tapChip(tagId: Long) = write {
+        sheetEdits = repository.tapInSheet(sheetEdits ?: return@write, tagId)
+    }
+
+    /** "+ New tag" confirmed: the tag is created and applied straight away, and the sheet stays open. */
+    fun createTag(name: TagNameResult.Valid) = write {
+        val edits = sheetEdits ?: return@write
+        try {
+            sheetEdits = repository.createTagInSheet(edits, name).second
+        } catch (e: SQLiteConstraintException) {
+            // Another tag took the name since the field checked it. Nothing was saved.
+        }
+    }
+
+    /** The sheet closed: one undo for everything done in it, if anything changed. */
+    fun closeSheet() {
+        _sheet.update { null }
+        viewModelScope.launch {
+            val ended = withContext(worker) {
+                val edits = sheetEdits
+                val item = sheetItem
+                sheetEdits = null
+                sheetItem = null
+                if (edits == null || item == null) return@withContext null
+                val changed = edits.changedTags()
+                if (changed.isEmpty()) null else UndoMessage.SheetChanged(item.app.label, changed.size) to edits.undo()
+            } ?: return@launch
+            _undo.update { undoSlot.offer(ended.first, ended.second) }
+        }
+    }
+
+    /** "Undo" on the snackbar. */
+    fun undo(id: Long) {
+        val action = undoSlot.take(id) ?: return
+        _undo.update { null }
+        write { repository.undo(action) }
+    }
+
+    /** The snackbar went without "Undo". */
+    fun dismissUndo(id: Long) {
+        undoSlot.dismiss(id)
+        _undo.update { undoSlot.pending }
     }
 
     /** Runs the full refresh again when the earliest pending uninstall check is due. */

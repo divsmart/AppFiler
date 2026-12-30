@@ -11,6 +11,27 @@
     <!-- TalkBack: "Double-tap to open". -->
     <string name="open_app">open</string>
     <string name="open_app_failed">Couldn\'t open %1$s</string>
+    <!-- TalkBack: "Double-tap and hold to tag". -->
+    <string name="tag_app">tag</string>
+
+    <!-- The tag sheet. -->
+    <string name="sheet_instructions">Tap a tag to add or remove it.</string>
+    <string name="new_tag">+ New tag</string>
+    <string name="tag_name_label">Tag name</string>
+    <string name="add_tag">Add</string>
+    <plurals name="tag_name_too_long">
+        <item quantity="one">%1$d character at most</item>
+        <item quantity="other">%1$d characters at most</item>
+    </plurals>
+    <string name="tag_name_duplicate">A tag with this name already exists</string>
+    <string name="tag_name_forbidden">Tag names can\'t contain line breaks or control characters</string>
+
+    <!-- Undo, after the tag sheet closes: "Signal: 2 tags changed". -->
+    <plurals name="sheet_changed">
+        <item quantity="one">%1$s: %2$d tag changed</item>
+        <item quantity="other">%1$s: %2$d tags changed</item>
+    </plurals>
+    <string name="undo">Undo</string>
 
     <!-- The list couldn't be read. Stored tags are untouched. -->
     <string name="refresh_failed">Couldn\'t read the list of apps</string>

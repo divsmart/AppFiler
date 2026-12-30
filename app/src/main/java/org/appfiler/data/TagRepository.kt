@@ -152,6 +152,55 @@ class TagRepository(private val db: AppFilerDatabase) {
         }
     }
 
+    /** Opens a tag sheet on [apps], with a snapshot of all their rows (decision A). */
+    fun openSheet(apps: List<AppKey>): SheetEdits = transaction {
+        val distinct = apps.distinct()
+        SheetEdits.open(
+            distinct,
+            distinct.flatMap { dao.getAppTags(it.packageName, it.activityName) },
+            distinct.flatMap { dao.getRemovedForApp(it.packageName, it.activityName) },
+        )
+    }
+
+    /** One tap on a chip in the sheet, in one transaction. Returns the sheet's next state. */
+    fun tapInSheet(sheet: SheetEdits, tagId: Long): SheetEdits = transaction {
+        val (next, writes) = sheet.tap(tagId, dao.maxAppPosition(tagId))
+        writes.forEach(::apply)
+        next
+    }
+
+    /**
+     * Creates a tag from the sheet and applies it to the sheet's apps, in one
+     * transaction. The sheet stays open. Returns the new tag's id and the
+     * sheet's next state; the sheet's undo deletes the tag.
+     */
+    fun createTagInSheet(sheet: SheetEdits, name: TagNameResult.Valid): Pair<Long, SheetEdits> = transaction {
+        val id = dao.insertTag(
+            TagEntity(name = name.name, nameKey = name.key, position = Positions.append(dao.maxTagPosition())),
+        )
+        val (next, writes) = sheet.withCreatedTag(id).tap(id, dao.maxAppPosition(id))
+        writes.forEach(::apply)
+        id to next
+    }
+
+    private fun apply(write: SheetWrite) {
+        when (write) {
+            is SheetWrite.Restore -> restore(write.snapshot)
+            is SheetWrite.Add -> {
+                val (pkg, activity) = write.app
+                dao.deleteRemoved(pkg, activity, write.tagId)
+                dao.insertAppTag(AppTagEntity(pkg, activity, write.tagId, write.position, TagSource.USER))
+            }
+            is SheetWrite.Remove -> {
+                val (pkg, activity) = write.app
+                // A removal record only where a row was really there.
+                if (dao.deleteAppTag(pkg, activity, write.tagId) > 0 && dao.getRemoved(pkg, activity, write.tagId) == null) {
+                    dao.insertRemoved(AppTagRemovedEntity(pkg, activity, write.tagId))
+                }
+            }
+        }
+    }
+
     /** Applies the inverse of a change, in one transaction. */
     fun undo(action: UndoAction): Unit = transaction {
         when (action) {
@@ -165,6 +214,11 @@ class TagRepository(private val db: AppFilerDatabase) {
             }
             is UndoAction.RestoreTagPositions -> dao.updateTags(action.tags)
             is UndoAction.RestoreAppPositions -> dao.updateAppTags(action.rows)
+            is UndoAction.RestoreSheet -> {
+                // Deleting a created tag also deletes its rows (cascade).
+                action.createdTags.forEach(dao::deleteTag)
+                action.pairs.forEach(::restore)
+            }
         }
     }
 

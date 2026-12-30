@@ -44,6 +44,8 @@ import org.appfiler.data.AppKey
 @Composable
 fun AppListScreen(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val sheet by viewModel.sheet.collectAsStateWithLifecycle()
+    val undo by viewModel.undo.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -68,12 +70,25 @@ fun AppListScreen(viewModel: MainViewModel) {
             }
             items(state.apps, key = { "${it.app.key.packageName}/${it.app.key.activityName}" }) { item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)
-                AppRow(item, onOpen = {
-                    if (!open(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) }
-                })
+                AppRow(
+                    item,
+                    onOpen = { if (!open(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) } },
+                    onLongPress = { viewModel.openSheet(item) },
+                )
             }
         }
     }
+
+    sheet?.let { open ->
+        TagSheet(
+            sheet = open,
+            existingKeys = state.tags.mapTo(HashSet()) { it.nameKey },
+            onTap = viewModel::tapChip,
+            onCreate = viewModel::createTag,
+            onDismiss = viewModel::closeSheet,
+        )
+    }
+    UndoSnackbar(undo, snackbars, onUndo = viewModel::undo, onDismiss = viewModel::dismissUndo)
 }
 
 /** "Couldn't read the list of apps", with "Try again". Announced by TalkBack when it appears. */

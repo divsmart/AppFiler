@@ -44,4 +44,10 @@ sealed interface UndoAction {
 
     /** Undoes a reorder of apps within a tag. */
     data class RestoreAppPositions(val rows: List<AppTagEntity>) : UndoAction
+
+    /**
+     * Undoes a whole tag-sheet session: every touched pair back to its rows
+     * when the sheet opened, and every tag created in the sheet deleted.
+     */
+    data class RestoreSheet(val pairs: List<PairSnapshot>, val createdTags: List<Long>) : UndoAction
 }

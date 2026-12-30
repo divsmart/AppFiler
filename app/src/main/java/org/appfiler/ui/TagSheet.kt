@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.appfiler.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.unit.dp
+import org.appfiler.R
+import org.appfiler.data.ChipState
+import org.appfiler.tags.IcuGraphemeCounter
+import org.appfiler.tags.TagNameResult
+
+/** One tag's chip in the sheet. */
+data class ChipUi(val tagId: Long, val name: String, val state: ChipState)
+
+/** What the open tag sheet shows. */
+data class SheetUi(val item: AppListItem, val chips: List<ChipUi>)
+
+/**
+ * The tag sheet for one app (decision A, plan §6). Each tap is saved at once,
+ * so nothing is lost if the sheet is swiped away. Undo for the whole sheet is
+ * offered once it closes.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TagSheet(
+    sheet: SheetUi,
+    existingKeys: Set<String>,
+    onTap: (Long) -> Unit,
+    onCreate: (TagNameResult.Valid) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                AppIcon(sheet.item.app.key)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        sheet.item.app.label,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    // The same line for a selection (step 10).
+                    Text(
+                        stringResource(R.string.sheet_instructions),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                sheet.chips.forEach { chip ->
+                    TagToggleChip(chip.name, chip.state, onClick = { onTap(chip.tagId) })
+                }
+                if (!creating) {
+                    NewTagChip(onClick = { creating = true })
+                }
+            }
+            if (creating) {
+                TagNameField(
+                    text = name,
+                    onTextChange = { name = it },
+                    state = NameFieldState.of(name, IcuGraphemeCounter, existingKeys),
+                    confirmLabel = stringResource(R.string.add_tag),
+                    onConfirm = { valid ->
+                        onCreate(valid)
+                        name = ""
+                        creating = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A tag chip: a tri-state toggle, read by TalkBack as "checked", "not
+ * checked" or "partially checked". On and off differ by more than colour: an
+ * "on" chip has a tick and a filled background, an "off" chip only an outline.
+ */
+@Composable
+private fun TagToggleChip(name: String, state: ChipState, onClick: () -> Unit) {
+    val on = state == ChipState.ON
+    val colors = MaterialTheme.colorScheme
+    val content = if (on) colors.onSecondaryContainer else colors.onSurfaceVariant
+    ChipFrame(
+        background = if (on) colors.secondaryContainer else Color.Transparent,
+        border = if (on) null else BorderStroke(1.dp, colors.outline),
+        modifier = Modifier.triStateToggleable(
+            state = when (state) {
+                ChipState.ON -> ToggleableState.On
+                ChipState.OFF -> ToggleableState.Off
+                ChipState.MIXED -> ToggleableState.Indeterminate
+            },
+            role = Role.Checkbox,
+            onClick = onClick,
+        ),
+    ) {
+        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+        Text(name, style = MaterialTheme.typography.labelLarge, color = content)
+    }
+}
+
+@Composable
+private fun NewTagChip(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    ChipFrame(
+        background = Color.Transparent,
+        border = BorderStroke(1.dp, colors.outline),
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Text(stringResource(R.string.new_tag), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+    }
+}
+
+/** The chip's shape. No fixed height: it grows with the font, and keeps a 48dp touch target. */
+@Composable
+private fun ChipFrame(
+    background: Color,
+    border: BorderStroke?,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.small
+    Row(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .then(modifier)
+            .background(background, shape)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
+            .heightIn(min = 32.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        content()
+    }
+}
