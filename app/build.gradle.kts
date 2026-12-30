@@ -65,8 +65,9 @@ android {
         compose = true
     }
 
-    // Don't embed the Google-encrypted dependency metadata block in the APK
-    // or bundle. F-Droid and IzzyOnDroid flag it, and nothing here needs it.
+    // Don't embed the dependency metadata block in the APK or bundle. It's
+    // encrypted with a Google key, so only Google can read it, and an app
+    // that sends nothing anywhere has no reason to carry it.
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
