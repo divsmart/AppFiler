@@ -109,7 +109,7 @@ Notes:
 - a lookup function returning `Installed(enabled, archived)`, `NotFound` or `LookupFailed`,
 - the first-`NotFound` times (`Map<package, Long>`) and the current clock reading.
 
-It returns a list of actions (hide, remap, pending uninstall, delete) and the updated first-`NotFound` times. `InstalledApps` does the Android calls and maps exceptions to those types. The repository applies all the actions in **one transaction**.
+It returns either `Skipped`, with the reason, when nothing may change (§3), or `Done`, with: the remaps (old activity to new activity), the packages to delete, an outcome for each missing package (disabled, archived, ambiguous, pending uninstall, remapped or uninstalled; every outcome but remapped and uninstalled means hidden with tags kept), and the updated first-`NotFound` times. `InstalledApps` does the Android calls and maps exceptions to those types. The repository applies the remaps and deletions in **one transaction**.
 
 A small plain-Kotlin `UninstallCheck` holds the first-`NotFound` times between refreshes. It clears them on `ON_STOP`, and says when the next recheck is due. The ViewModel runs that recheck in a coroutine that is cancelled on `ON_STOP`. So every row of the table above, and every rule of the second check, is a JVM unit test with a fake clock.
 
@@ -526,7 +526,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
 
 ### Step 5: Tag repository and undo
 
-- **Files:** `data/TagRepository.kt`, `data/Positions.kt` (plain Kotlin), `data/UndoAction.kt`, tests.
+- **Files:** `data/TagRepository.kt`, `data/TagDao.kt` (the queries the repository needs), `data/Positions.kt` (plain Kotlin), `data/UndoAction.kt`, tests.
 - **Tests:**
   - JVM (`Positions`): append; move up, down, to top and to bottom; renumbering keeps hidden apps in their place relative to their neighbours.
   - Instrumented, for every row of the write-path table in §4:
@@ -550,7 +550,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
     - present;
     - updated with the same activity;
     - a single activity renamed and remapped, keeping position and source, including removal records;
-    - a remap onto a key that already has data merges without duplicates;
+    - a rename onto an activity that already has stored data is ambiguous: the old activity is hidden, its data kept, and nothing is merged (§2). `TagRepository` still merges without duplicates if it's ever asked to remap onto such a key, but that's only a safety net, tested on the Pixel in `TagRepositoryReconcileTest`;
     - an ambiguous rename keeps the data;
     - disabled and archived keep the data;
     - a first `NotFound` deletes nothing and hides the app;

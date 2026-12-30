@@ -105,6 +105,47 @@ class TagRepository(private val db: AppFilerDatabase) {
             UndoAction.RestoreAppPositions(rows)
         }
 
+    /** Every app with stored data, for the reconciler. */
+    fun storedApps(): Set<AppKey> = dao.getStoredApps().mapTo(HashSet()) { AppKey(it.packageName, it.activityName) }
+
+    /**
+     * Applies what the reconciler decided, all or nothing, in one transaction.
+     * Not undoable: it follows what the system did, not a user's choice.
+     *
+     * A remap moves each assignment and removal record from the old activity
+     * to the new one, keeping position and source. If the new activity
+     * already has a row for a tag, its own row wins and the old one is
+     * dropped, so nothing is duplicated and the invariant holds.
+     *
+     * A deleted package loses every row, for every activity, in both tables.
+     */
+    fun applyReconcile(remaps: Map<AppKey, AppKey>, deletedPackages: Collection<String>): Unit = transaction {
+        for ((from, to) in remaps) remap(from, to)
+        for (pkg in deletedPackages) {
+            dao.deletePackageAppTags(pkg)
+            dao.deletePackageRemoved(pkg)
+        }
+    }
+
+    private fun remap(from: AppKey, to: AppKey) {
+        val appTags = dao.getAppTags(from.packageName, from.activityName)
+        val removed = dao.getRemovedForApp(from.packageName, from.activityName)
+        val tagsOfTarget = dao.getAppTags(to.packageName, to.activityName).map { it.tagId } +
+            dao.getRemovedForApp(to.packageName, to.activityName).map { it.tagId }
+        for (row in appTags) {
+            dao.deleteAppTag(from.packageName, from.activityName, row.tagId)
+            if (row.tagId !in tagsOfTarget) {
+                dao.insertAppTag(row.copy(packageName = to.packageName, activityName = to.activityName))
+            }
+        }
+        for (row in removed) {
+            dao.deleteRemoved(from.packageName, from.activityName, row.tagId)
+            if (row.tagId !in tagsOfTarget) {
+                dao.insertRemoved(row.copy(packageName = to.packageName, activityName = to.activityName))
+            }
+        }
+    }
+
     /** Applies the inverse of a change, in one transaction. */
     fun undo(action: UndoAction): Unit = transaction {
         when (action) {

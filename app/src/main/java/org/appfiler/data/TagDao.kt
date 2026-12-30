@@ -2,6 +2,7 @@
 
 package org.appfiler.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
@@ -75,4 +76,25 @@ interface TagDao {
 
     @Query("SELECT * FROM app_tag_removed ORDER BY tag_id, package_name, activity_name")
     fun getAllRemoved(): List<AppTagRemovedEntity>
+
+    @Query("SELECT * FROM app_tag_removed WHERE package_name = :packageName AND activity_name = :activityName ORDER BY tag_id")
+    fun getRemovedForApp(packageName: String, activityName: String): List<AppTagRemovedEntity>
+
+    /** Every app that has stored data: an assignment or a removal record. */
+    @Query(
+        "SELECT package_name, activity_name FROM app_tag UNION SELECT package_name, activity_name FROM app_tag_removed",
+    )
+    fun getStoredApps(): List<StoredApp>
+
+    @Query("DELETE FROM app_tag WHERE package_name = :packageName")
+    fun deletePackageAppTags(packageName: String): Int
+
+    @Query("DELETE FROM app_tag_removed WHERE package_name = :packageName")
+    fun deletePackageRemoved(packageName: String): Int
 }
+
+/** One row of [TagDao.getStoredApps]. */
+data class StoredApp(
+    @ColumnInfo(name = "package_name") val packageName: String,
+    @ColumnInfo(name = "activity_name") val activityName: String,
+)
