@@ -115,13 +115,13 @@ A small plain-Kotlin `UninstallCheck` holds the first-`NotFound` times between r
 
 **Pixel checks for decision 4.** These need tagging in the UI, so they're in steps 8, 9 and 13 (§8). Step 8 checks tags in the "All" view. The parts marked *(step 9)* need a tag view, which step 9 builds.
 
-**Test app rule (set by the maintainer on 2026-12-30).** Every disable, archive, update, uninstall and reinstall check, in this step and every later one, uses only the throwaway test app in `~/Projets/AppFiler-testapp`, outside the repository: package `org.appfiler.testapp`, one launcher icon, no permissions, no dependency beyond the Android platform. It's built by its `build.sh` with the SDK's own tools (`aapt2`, `javac`, `d8`, `apksigner`), and `./build.sh 2` gives a higher version for the update checks. **No other app on the Pixel is ever disabled, archived, uninstalled or reinstalled**, except AppFiler debug and its own test APK. Where the table below says `<pkg>`, it means `org.appfiler.testapp`, and `<apk>` means one of its builds. The "Real store update" row below would update another app, so it conflicts with this rule; it's on hold until the maintainer decides.
+**Test app rule (set by the maintainer on 2026-12-30).** Every disable, archive, update, uninstall and reinstall check, in this step and every later one, uses only the throwaway test app in `~/Projets/AppFiler-testapp`, outside the repository: package `org.appfiler.testapp`, one launcher icon, no permissions, no dependency beyond the Android platform. It's built by its `build.sh` with the SDK's own tools (`aapt2`, `javac`, `d8`, `apksigner`), and `./build.sh 2` gives a higher version for the update checks. **No other app on the Pixel is ever disabled, archived, uninstalled or reinstalled**, except AppFiler debug and its own test APK. Where the table below says `<pkg>`, it means `org.appfiler.testapp`, and `<apk>` means one of its builds. The one exception is the "Real store update" row below: the maintainer does it by hand on the phone, through the store, when a real update is pending. It isn't on hold, and no step waits for it.
 
 | Case | How to produce it | Expected |
 |---|---|---|
 | Update, AppFiler closed | Tag the app, close AppFiler, `adb install -r <apk>` | Tags kept. *(step 9)* Its position in each tag kept. |
 | Update, AppFiler on screen | The same, with AppFiler open on the "All" view (the callback refresh fires mid-update). *(step 9)* Again, with AppFiler open on that tag's view. | Tags kept. The app may flicker out and back, and is never untagged. *(step 9)* In the tag view, it comes back at its position. |
-| Real store update *(on hold: it conflicts with the test app rule above)* | Update through Accrescent or Obtainium when one is pending | Tags kept |
+| Real store update *(done by the maintainer when a real update is pending; no step waits for it)* | Update through Accrescent or Obtainium when one is pending | Tags kept |
 | Disabled | `adb shell pm disable-user --user 0 <pkg>` | Hidden from the list and its tags. `adb shell pm enable <pkg>` brings it back with the same tags. *(step 9)* In each tag view, it's back in the same place. |
 | Archived (Android 15+) | `adb shell pm archive <pkg>`, then restore it by reinstalling the APK with `adb install` | Hidden while archived. Back with its tags. **If GrapheneOS refuses `pm archive`** (it can need an installer that supports unarchiving), this case is covered by the reconciler unit test only, and I'll note that in the step. |
 | Uninstalled, AppFiler on screen | `adb uninstall <pkg>` while AppFiler shows it | It disappears at once. After about 5 seconds its tags are deleted: reinstalled, it appears untagged. |
@@ -602,7 +602,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - Type a name with the emoji keyboard, and with a Chinese or Japanese keyboard if one is installed: composing text isn't cut or doubled, and the counter is right once it's committed.
   - Tap a chip on, then off: the app is back to how it was. (The "same place in the tag" check needs a tag view, so it's in step 9.)
   - Toggle chips in the sheet, close it, and undo: everything done in that sheet is reversed in one step.
-  - With TalkBack, the chips read "checked" and "not checked", and "Undo" can be reached in time after the sheet closes.
+  - The TalkBack checks for this step are in step 13.
   - **Decision 4 checks, now that tags exist:** every row of the Pixel table in §2 except the parts marked *(step 9)*, and except the reboot and archive rows, which are in step 13.
 
 ### Step 9: Tag views and the tags screen
@@ -618,6 +618,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - **Moved here from step 8, because they need a tag view:**
     - In a tag view, long-press an app, tap that tag's chip off, then on: the app is back at the same place in the tag, not at the end.
     - The parts of the decision 4 table in §2 marked *(step 9)*: after an update, each app keeps its position in its tags; an update with AppFiler open on that tag's view; a re-enabled app is back in the same place in each tag.
+  - The TalkBack checks for this step are in step 13.
 
 ### Step 10: Multi-select
 
@@ -670,7 +671,11 @@ No new code. Any fix this step turns up is its own commit, with its own diff for
 8. **On the Pixel:**
    - the whole decision 4 table in §2, including the three uninstall rows, the **reboot** row and the **archive** row;
    - `adb install -r` of a newer debug build keeps every tag;
-   - one pass of the whole app with TalkBack, and one at the largest font and display size, in dark mode.
+   - one pass of the whole app with TalkBack, and one at the largest font and display size, in dark mode;
+   - **the TalkBack checks moved here from steps 8 and 9:**
+     - in the tag sheet, the chips read "checked" and "not checked", and "Undo" can be reached in time after the sheet closes;
+     - the filter row's chips read as tabs, selected or not;
+     - on the Tags screen, each tag is read with its app count, and "Undo" can be reached in time after deleting a tag.
 
    The release-over-release check uses builds you sign by hand.
 
