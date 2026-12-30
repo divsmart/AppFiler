@@ -293,10 +293,13 @@ There's one activity and no navigation library. Screens are switched by state, a
 **Multi-select.**
 
 - Entered from "Select more apps" in the sheet. In selection mode, a tap or a long-press toggles a row. Back or the ✕ button leaves.
-- A contextual top bar shows "N selected", with "Tag…" (opens the sheet for the selection) and "Select all". In a tag view, it also offers "Remove from *tag*".
+- A contextual top bar shows ✕, "N selected" and "Select all". In a tag view, it also offers "Remove from *tag*".
+- At the bottom, a full-width filled button, "Tag 1 app" or "Tag 5 apps", opens the tag sheet for the selection. It's disabled while nothing is selected. It sits on an opaque bar that reaches the bottom edge of the screen, under the navigation bar, and the snackbar shows above it. While only the first app is selected, the bar also says "Tap the apps you want to tag."; the line goes for good once a second app is selected. The list's own "Long-press an app to tag it." is hidden while selecting, and returns when selection mode ends if nothing is tagged yet. (Changed by the maintainer on 2026-12-30, after a phone test showed that a "Tag…" action at the top didn't make the next step obvious.)
+- On a selected row, the tag chips take the page's colour and an outline, because the row's tint is the chips' usual colour.
+- Outside multi-select too, the list and the Tags screen have an opaque strip under the navigation bar, so the last row scrolls clear of it and the three navigation buttons stay readable.
 - Details settled in step 10, and approved by the maintainer on 2026-12-30:
-  - Selection stays on after the "Tag…" sheet closes. "Remove from *tag*" ends it, because the apps leave the view.
-  - The filter can change while selecting. Apps selected in another view still count in "N selected", and "Tag…" applies to them too.
+  - When the selection's sheet closes, multi-select ends if any tag was changed, and the snackbar offers Undo; if nothing was changed, the selection stays as it was. (Changed by the maintainer on 2026-12-30; it used to stay on.) "Remove from *tag*" ends it, because the apps leave the view.
+  - The filter can change while selecting. Apps selected in another view still count in "N selected", and the "Tag" button applies to them too.
   - "Select all" adds every app shown in the current view to the selection.
   - A selected app that is uninstalled, disabled or archived drops out of the selection.
   - A mixed chip has a dash, and a selected row a checkbox and a tint, so neither depends on colour alone.
@@ -641,6 +644,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - With a selection where some apps have a tag and some don't, tap the mixed chip three times: it goes on, off and back to mixed, and in that tag's view the apps are in their old order.
   - With TalkBack, "N selected" is announced and mixed chips read "partially checked".
   - Back leaves selection mode.
+- **Changed after step 12 (maintainer, 2026-12-30):** the "Tag 5 apps" button at the bottom replaces "Tag…" at the top, with the hint line while only one app is selected; closing the selection's sheet after a change ends multi-select; chips on a selected row get an outline; and an opaque strip under the navigation bar on the list and the Tags screen. JVM tests: when the hint shows, and the selection after the sheet closes. On the phone, with screenshots: light, dark and wallpaper colours, the largest font, gesture and three-button navigation, the last row clear of the bottom bar in both modes, and the snackbar above the button.
 
 ### Step 11: Reordering through menus
 

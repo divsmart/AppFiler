@@ -130,4 +130,22 @@ class MultiSelectTest {
         val selected = linkedSetOf(c.app.key, a.app.key, item("gone").app.key)
         assertEquals(listOf(a.app.key, c.app.key), selectionInListOrder(selected, listOf(a, b, c)))
     }
+
+    @Test
+    fun `the hint shows with the first app and goes for good with the second`() {
+        val first = setOf(a.app.key)
+        assertEquals(true, selectionHintAfter(true, first))
+        assertEquals(true, selectionHintAfter(true, emptySet()))
+        val second = selectionHintAfter(true, setOf(a.app.key, b.app.key))
+        assertEquals(false, second)
+        assertEquals("not back after deselecting down to one", false, selectionHintAfter(second, first))
+        assertEquals("not when not selecting", false, selectionHintAfter(true, null))
+    }
+
+    @Test
+    fun `closing the selection's sheet ends multi-select only if a tag was changed`() {
+        val selected = setOf(a.app.key, b.app.key)
+        assertNull(selectionAfterSheet(selected, changed = true))
+        assertEquals(selected, selectionAfterSheet(selected, changed = false))
+    }
 }

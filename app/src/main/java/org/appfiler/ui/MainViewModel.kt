@@ -70,6 +70,15 @@ fun sortApps(apps: List<LaunchableApp>, collator: Collator): List<LaunchableApp>
 /** The hint shows only while nothing is tagged. It's derived from the data, so nothing extra is stored. */
 fun showHint(assignments: List<AppTagEntity>): Boolean = assignments.isEmpty()
 
+/**
+ * Whether the list shows "Long-press an app to tag it.": in All, once the
+ * list has loaded, while nothing is tagged ([showHint]), and not while
+ * selecting, where the selection's own line says what to do. It returns when
+ * selection mode ends, if nothing is tagged yet.
+ */
+fun showLongPressHint(filter: Filter, showHint: Boolean, loaded: Boolean, selecting: Boolean): Boolean =
+    filter == Filter.All && showHint && loaded && !selecting
+
 /** Each app's tag names, in the order of the tags. */
 fun tagNamesByApp(tags: List<TagEntity>, assignments: List<AppTagEntity>): Map<AppKey, List<String>> {
     val order = tags.withIndex().associate { (i, tag) -> tag.id to i }
@@ -118,6 +127,16 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     private val _selection = MutableStateFlow<Set<AppKey>?>(null)
     /** The selected apps in multi-select, or null when not selecting. */
     val selection: StateFlow<Set<AppKey>?> = _selection.asStateFlow()
+
+    private val _selectionHint = MutableStateFlow(false)
+    /** Whether multi-select shows "Tap the apps you want to tag.": until a second app is selected. */
+    val selectionHint: StateFlow<Boolean> = _selectionHint.asStateFlow()
+
+    /** Changes the selection, and with it the hint. Main thread. */
+    private fun setSelection(next: Set<AppKey>?) {
+        _selection.value = next
+        _selectionHint.update { selectionHintAfter(it, next) }
+    }
 
     /** Only touched on [worker], in the same order as the writes; see [UndoSlot]. */
     private val undoSlot = UndoSlot()
@@ -248,7 +267,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     private fun show(list: AppListState) {
         _state.update { list }
         setFilter(resolveFilter(_filter.value, list.tags))
-        _selection.update { pruneSelection(it, list.apps) }
+        setSelection(pruneSelection(_selection.value, list.apps))
     }
 
     fun selectFilter(filter: Filter) {
@@ -328,22 +347,23 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     fun selectMore() {
         val app = (_sheet.value?.header as? SheetHeader.App)?.item ?: return
         closeSheet()
-        _selection.update { setOf(app.app.key) }
+        _selectionHint.value = true
+        setSelection(setOf(app.app.key))
     }
 
     /** A tap or long-press on a row in multi-select. */
     fun toggleSelected(key: AppKey) {
-        _selection.update { it?.let { selected -> toggleSelection(selected, key) } }
+        setSelection(_selection.value?.let { toggleSelection(it, key) })
     }
 
     /** "Select all": every app shown in the current view joins the selection. */
     fun selectAll(shown: List<AppListItem>) {
-        _selection.update { it?.let { selected -> selectAllShown(selected, shown) } }
+        setSelection(_selection.value?.let { selectAllShown(it, shown) })
     }
 
     /** Back or ✕ leaves multi-select. */
     fun endSelection() {
-        _selection.update { null }
+        setSelection(null)
     }
 
     /**
@@ -367,7 +387,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
                 buildState()
             }
             show(list)
-            _selection.update { null }
+            setSelection(null)
         }
     }
 
@@ -521,17 +541,28 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
 
     /**
      * The sheet closed, by swipe, Back or "Select more apps": one undo for
-     * everything done in it, if anything changed.
+     * everything done in it, if anything changed. A selection's sheet that
+     * changed a tag also ends multi-select; one that changed nothing leaves
+     * the selection as it was.
      */
     fun closeSheet() {
         _sheet.update { null }
-        viewModelScope.launch(worker) {
-            endSheet()?.let { offerUndo(it.message to it.undo) }
+        viewModelScope.launch {
+            val ended = withContext(worker) { endSheet()?.also { offerUndo(it.message to it.undo) } }
+            if (ended?.forSelection == true) setSelection(selectionAfterSheet(_selection.value, changed = true))
         }
     }
 
-    /** A sheet session that changed something: how many tags, what the snackbar says, and its undo. */
-    private class EndedSheet(val changedTags: Int, val message: UndoMessage, val undo: UndoAction.RestoreSheet)
+    /**
+     * A sheet session that changed something: how many tags, what the
+     * snackbar says, its undo, and whether it was a selection's sheet.
+     */
+    private class EndedSheet(
+        val changedTags: Int,
+        val message: UndoMessage,
+        val undo: UndoAction.RestoreSheet,
+        val forSelection: Boolean,
+    )
 
     /** Ends the open sheet's session. Returns null if it changed nothing. Runs on [worker]. */
     private fun endSheet(): EndedSheet? {
@@ -546,7 +577,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
             is SheetTarget.One -> UndoMessage.SheetChanged(target.item.app.label, changed)
             is SheetTarget.Many -> UndoMessage.SelectionChanged(target.apps.size, changed)
         }
-        return EndedSheet(changed, message, edits.undo())
+        return EndedSheet(changed, message, edits.undo(), target is SheetTarget.Many)
     }
 
     /**

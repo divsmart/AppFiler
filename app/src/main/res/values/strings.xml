@@ -38,7 +38,13 @@
         <item quantity="other">%1$d selected</item>
     </plurals>
     <string name="end_selection">Stop selecting</string>
-    <string name="tag_selection">Tag…</string>
+    <!-- The button at the bottom in multi-select, which opens the tag sheet for the selection. -->
+    <plurals name="tag_selection">
+        <item quantity="one">Tag %1$d app</item>
+        <item quantity="other">Tag %1$d apps</item>
+    </plurals>
+    <!-- Above that button, while only the first app is selected. -->
+    <string name="selection_hint">Tap the apps you want to tag.</string>
     <string name="select_all">Select all</string>
     <!-- In a tag view: "Remove from Games". -->
     <string name="remove_from_tag">Remove from %1$s</string>

@@ -57,6 +57,16 @@ class AppListTest {
     }
 
     @Test
+    fun `the long-press hint hides while selecting and returns when selection ends`() {
+        assertTrue(showLongPressHint(Filter.All, showHint = true, loaded = true, selecting = false))
+        assertFalse("hidden while selecting", showLongPressHint(Filter.All, showHint = true, loaded = true, selecting = true))
+        assertTrue("back when selection ends, nothing tagged", showLongPressHint(Filter.All, showHint = true, loaded = true, selecting = false))
+        assertFalse("not once something is tagged", showLongPressHint(Filter.All, showHint = false, loaded = true, selecting = false))
+        assertFalse("not in a tag view", showLongPressHint(Filter.Tag(1), showHint = true, loaded = true, selecting = false))
+        assertFalse("not before the list loads", showLongPressHint(Filter.All, showHint = true, loaded = false, selecting = false))
+    }
+
+    @Test
     fun `each app's tags come in tag order`() {
         val tags = listOf(TagEntity(3, "Work", "work", 0), TagEntity(1, "Chat", "chat", 1))
         val a = AppKey("org.a", "org.a.Main")

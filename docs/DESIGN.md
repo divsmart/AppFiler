@@ -88,7 +88,7 @@ The aim: organizing should be close to effortless. The user should rarely have t
 
 **Tag chips for filing.** Each app shows its tags as chips that toggle on and off with a tap. Because an app can carry several tags, chips are faster than dragging an app to each tag in turn.
 
-**Multi-select.** From an app's tag sheet, "Select more apps" starts selecting. Then a tag can be applied to, or removed from, all of them in one action.
+**Multi-select.** From an app's tag sheet, "Select more apps" starts selecting. Then a tag can be applied to, or removed from, all of them in one action. The next step is always in sight: a full-width "Tag 5 apps" button at the bottom opens the tag sheet for the selection, and until a second app is selected a line says "Tap the apps you want to tag." Once the sheet has changed a tag, selecting is done.
 
 **The tag sheet remembers how it opened.** Turning a tag back to how it was when the sheet opened restores exactly what was there, for one app or a selection: an app turned off and on again keeps its place in the tag and the source of its tag, and a tag turned on and off again leaves no record of a removal.
 

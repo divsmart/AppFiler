@@ -2,6 +2,7 @@
 
 package org.appfiler.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -123,7 +124,7 @@ fun AppRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        item.tags.forEach { TagChip(it) }
+                        item.tags.forEach { TagChip(it, onHighlight = selected == true) }
                     }
                 }
             }
@@ -145,12 +146,19 @@ fun AppIcon(key: AppKey) {
     icon?.let { Image(bitmap = it, contentDescription = null, modifier = size) } ?: Box(size)
 }
 
+/**
+ * A tag on a row. A selected row is tinted with the chips' own colour, so
+ * there ([onHighlight]) a chip takes the page's colour and an outline, and
+ * still reads as a chip, with any theme or wallpaper colours.
+ */
 @Composable
-private fun TagChip(name: String) {
+private fun TagChip(name: String, onHighlight: Boolean) {
+    val colors = MaterialTheme.colorScheme
     Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = if (onHighlight) colors.surface else colors.secondaryContainer,
+        contentColor = if (onHighlight) colors.onSurface else colors.onSecondaryContainer,
         shape = MaterialTheme.shapes.small,
+        border = if (onHighlight) BorderStroke(1.dp, colors.outline) else null,
     ) {
         Text(
             text = name,

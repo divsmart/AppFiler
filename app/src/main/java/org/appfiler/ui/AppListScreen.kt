@@ -94,6 +94,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val selected by viewModel.filter.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val selectionHint by viewModel.selectionHint.collectAsStateWithLifecycle()
     val filter = resolveFilter(selected, state.tags)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -136,7 +137,6 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                         count = selecting.size,
                         tag = (filter as? Filter.Tag)?.let { f -> state.tags.firstOrNull { it.id == f.id } },
                         onClose = viewModel::endSelection,
-                        onTag = viewModel::openSelectionSheet,
                         onSelectAll = { viewModel.selectAll(shown) },
                         onRemoveFromTag = viewModel::removeSelectionFromTag,
                     )
@@ -146,13 +146,25 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 }
             }
         },
+        // In multi-select, the next step sits at the bottom: "Tag 5 apps".
+        // Otherwise an opaque strip under the navigation bar. Either way the
+        // Scaffold's bottom padding keeps the last row clear of it, and puts
+        // the snackbar above it.
+        bottomBar = {
+            val selecting = selection
+            if (selecting != null) {
+                SelectionBottomBar(selecting.size, selectionHint, onTag = viewModel::openSelectionSheet)
+            } else {
+                NavigationBarBackground()
+            }
+        },
         snackbarHost = { SnackbarHost(snackbars) },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = padding) {
             if (state.refreshFailed) {
                 item(key = "refresh-failed") { RefreshFailed(onRetry = viewModel::retry) }
             }
-            if (filter == Filter.All && state.showHint && state.loaded) {
+            if (showLongPressHint(filter, state.showHint, state.loaded, selecting = selection != null)) {
                 item(key = "hint") { Note(stringResource(R.string.hint_long_press)) }
             }
             if (filter is Filter.Tag && shown.isEmpty()) {

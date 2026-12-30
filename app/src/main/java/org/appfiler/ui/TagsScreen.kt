@@ -94,6 +94,8 @@ fun TagsScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = { creating = true }) { Text(stringResource(R.string.new_tag_button)) }
         },
+        // Rows stop above the navigation bar, so its buttons stay readable.
+        bottomBar = { NavigationBarBackground() },
         snackbarHost = { SnackbarHost(snackbars) },
     ) { padding ->
         // Room under the last row, so the "New tag" button never covers its handle.
