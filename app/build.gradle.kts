@@ -46,6 +46,12 @@ android {
     }
 
     buildTypes {
+        // connectedDebugAndroidTest uninstalls the app it tested. A separate
+        // app ID keeps the debug build beside the real install, so a test run
+        // never deletes the real AppFiler or its tags.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
