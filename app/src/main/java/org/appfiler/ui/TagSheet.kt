@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -40,19 +41,40 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
 import org.appfiler.data.ChipState
+import org.appfiler.data.SheetEdits
+import org.appfiler.data.TagEntity
 import org.appfiler.tags.IcuGraphemeCounter
 import org.appfiler.tags.TagNameResult
 
 /** One tag's chip in the sheet. */
 data class ChipUi(val tagId: Long, val name: String, val state: ChipState)
 
+/** The top of the sheet: the app, or how many apps are selected. */
+sealed interface SheetHeader {
+    data class App(val item: AppListItem) : SheetHeader
+
+    data class Selection(val count: Int) : SheetHeader
+}
+
 /** What the open tag sheet shows. */
-data class SheetUi(val item: AppListItem, val chips: List<ChipUi>)
+data class SheetUi(val header: SheetHeader, val chips: List<ChipUi>)
+
+/** Every tag's chip, in tag order, as the sheet's session sees it now: on, off or mixed. */
+fun chipsFor(tags: List<TagEntity>, edits: SheetEdits): List<ChipUi> =
+    tags.map { ChipUi(it.id, it.name, edits.chip(it.id)) }
+
+/** What TalkBack reads for a chip: "checked", "not checked" or "partially checked". */
+fun ChipState.toggleableState(): ToggleableState = when (this) {
+    ChipState.ON -> ToggleableState.On
+    ChipState.OFF -> ToggleableState.Off
+    ChipState.MIXED -> ToggleableState.Indeterminate
+}
 
 /**
- * The tag sheet for one app (decision A, plan §6). Each tap is saved at once,
- * so nothing is lost if the sheet is swiped away. Undo for the whole sheet is
- * offered once it closes.
+ * The tag sheet for one app or a selection (decision A, plan §6). Each tap
+ * is saved at once, so nothing is lost if the sheet is swiped away. Undo for
+ * the whole sheet is offered once it closes. One app's sheet also offers
+ * "Select more apps", which starts multi-select with that app.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -61,6 +83,7 @@ fun TagSheet(
     existingKeys: Set<String>,
     onTap: (Long) -> Unit,
     onCreate: (TagNameResult.Valid) -> Unit,
+    onSelectMore: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -75,14 +98,17 @@ fun TagSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                AppIcon(sheet.item.app.key)
+                val title = when (val header = sheet.header) {
+                    is SheetHeader.App -> header.item.app.label
+                    is SheetHeader.Selection -> pluralStringResource(R.plurals.apps_selected, header.count, header.count)
+                }
+                (sheet.header as? SheetHeader.App)?.let { AppIcon(it.item.app.key) }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        sheet.item.app.label,
+                        title,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.semantics { heading() },
                     )
-                    // The same line for a selection (step 10).
                     Text(
                         stringResource(R.string.sheet_instructions),
                         style = MaterialTheme.typography.bodyMedium,
@@ -114,14 +140,20 @@ fun TagSheet(
                     },
                 )
             }
+            if (sheet.header is SheetHeader.App) {
+                // Full width, under the chips, as the sheet's actions (plan §6).
+                SheetAction(stringResource(R.string.select_more_apps), onSelectMore, horizontalPadding = 0.dp)
+            }
         }
     }
 }
 
 /**
  * A tag chip: a tri-state toggle, read by TalkBack as "checked", "not
- * checked" or "partially checked". On and off differ by more than colour: an
- * "on" chip has a tick and a filled background, an "off" chip only an outline.
+ * checked" or "partially checked". The states differ by more than colour: an
+ * "on" chip has a tick and a filled background, a "mixed" chip (some of the
+ * selected apps have the tag) a dash and an outline, an "off" chip only an
+ * outline.
  */
 @Composable
 private fun TagToggleChip(name: String, state: ChipState, onClick: () -> Unit) {
@@ -132,16 +164,17 @@ private fun TagToggleChip(name: String, state: ChipState, onClick: () -> Unit) {
         background = if (on) colors.secondaryContainer else Color.Transparent,
         border = if (on) null else BorderStroke(1.dp, colors.outline),
         modifier = Modifier.triStateToggleable(
-            state = when (state) {
-                ChipState.ON -> ToggleableState.On
-                ChipState.OFF -> ToggleableState.Off
-                ChipState.MIXED -> ToggleableState.Indeterminate
-            },
+            state = state.toggleableState(),
             role = Role.Checkbox,
             onClick = onClick,
         ),
     ) {
-        if (on) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = content, modifier = Modifier.size(18.dp))
+        val mark = when (state) {
+            ChipState.ON -> R.drawable.ic_check
+            ChipState.MIXED -> R.drawable.ic_mixed
+            ChipState.OFF -> null
+        }
+        mark?.let { Icon(painterResource(it), contentDescription = null, tint = content, modifier = Modifier.size(18.dp)) }
         Text(name, style = MaterialTheme.typography.labelLarge, color = content)
     }
 }

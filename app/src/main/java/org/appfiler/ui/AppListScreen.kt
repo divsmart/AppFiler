@@ -83,6 +83,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val selected by viewModel.filter.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
     val filter = resolveFilter(selected, state.tags)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -91,13 +92,28 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         is Filter.Tag -> state.tagApps[filter.id].orEmpty()
     }
 
+    // Back leaves multi-select before it leaves the app.
+    BackHandler(enabled = selection != null) { viewModel.endSelection() }
+
     Scaffold(
         topBar = {
             Column {
-                TopAppBar(
-                    title = { Text(stringResource(R.string.app_name)) },
-                    actions = { TextButton(onClick = onOpenTags) { Text(stringResource(R.string.tags_button)) } },
-                )
+                val selecting = selection
+                if (selecting == null) {
+                    TopAppBar(
+                        title = { Text(stringResource(R.string.app_name)) },
+                        actions = { TextButton(onClick = onOpenTags) { Text(stringResource(R.string.tags_button)) } },
+                    )
+                } else {
+                    SelectionTopBar(
+                        count = selecting.size,
+                        tag = (filter as? Filter.Tag)?.let { f -> state.tags.firstOrNull { it.id == f.id } },
+                        onClose = viewModel::endSelection,
+                        onTag = viewModel::openSelectionSheet,
+                        onSelectAll = { viewModel.selectAll(shown) },
+                        onRemoveFromTag = viewModel::removeSelectionFromTag,
+                    )
+                }
                 if (state.tags.isNotEmpty()) {
                     TagFilterRow(state.tags, filter, onSelect = viewModel::selectFilter, modifier = Modifier.padding(bottom = 8.dp))
                 }
@@ -121,6 +137,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                     item,
                     onOpen = { if (!open(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) } },
                     onLongPress = { viewModel.openSheet(item) },
+                    selected = selection?.let { item.app.key in it },
+                    onToggle = { viewModel.toggleSelected(item.app.key) },
                 )
             }
         }
@@ -132,6 +150,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             existingKeys = state.tags.mapTo(HashSet()) { it.nameKey },
             onTap = viewModel::tapChip,
             onCreate = viewModel::createTagInSheet,
+            onSelectMore = viewModel::selectMore,
             onDismiss = viewModel::closeSheet,
         )
     }

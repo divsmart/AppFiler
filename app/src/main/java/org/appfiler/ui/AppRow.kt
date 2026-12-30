@@ -2,8 +2,9 @@
 
 package org.appfiler.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,11 +25,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
 import org.appfiler.data.AppKey
@@ -39,31 +46,63 @@ import org.appfiler.data.AppKey
  *
  * A tap opens the app. A long-press opens the tag sheet, and never also
  * opens the app when the finger lifts.
+ *
+ * In multi-select, [selected] is true or false instead of null: a tap or a
+ * long-press toggles the row, which shows a checkbox and a tinted background,
+ * and TalkBack reads it as checked or not checked.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun AppRow(item: AppListItem, onOpen: () -> Unit, onLongPress: () -> Unit, modifier: Modifier = Modifier) {
+fun AppRow(
+    item: AppListItem,
+    onOpen: () -> Unit,
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    onToggle: () -> Unit = {},
+) {
     val label = item.app.label
     val description = if (item.tags.isEmpty()) {
         label
     } else {
         stringResource(R.string.app_row_with_tags, label, item.tags.joinToString(", "))
     }
+    val clicks = if (selected == null) {
+        Modifier.combinedClickable(
+            onClickLabel = stringResource(R.string.open_app),
+            onClick = onOpen,
+            onLongClickLabel = stringResource(R.string.tag_app),
+            onLongClick = onLongPress,
+        )
+    } else {
+        val toggleLabel = stringResource(if (selected) R.string.deselect_app else R.string.select_app)
+        Modifier
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .combinedClickable(
+                onClickLabel = toggleLabel,
+                onClick = onToggle,
+                onLongClickLabel = toggleLabel,
+                onLongClick = onToggle,
+            )
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .combinedClickable(
-                onClickLabel = stringResource(R.string.open_app),
-                onClick = onOpen,
-                onLongClickLabel = stringResource(R.string.tag_app),
-                onLongClick = onLongPress,
-            )
-            .semantics(mergeDescendants = true) { contentDescription = description }
+            .then(clicks)
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                if (selected != null) {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(selected)
+                }
+            }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Not clickable itself: the whole row is. Its state is read from the row.
+        if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
         AppIcon(item.app.key)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = label, style = MaterialTheme.typography.bodyLarge)

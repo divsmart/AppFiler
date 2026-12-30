@@ -106,6 +106,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** All, or the selected tag's view. */
     val filter: StateFlow<Filter> = _filter.asStateFlow()
 
+    private val _selection = MutableStateFlow<Set<AppKey>?>(null)
+    /** The selected apps in multi-select, or null when not selecting. */
+    val selection: StateFlow<Set<AppKey>?> = _selection.asStateFlow()
+
     private val undoSlot = UndoSlot()
     private val _undo = MutableStateFlow<PendingUndo?>(null)
     /** The change the snackbar offers to undo, or null. */
@@ -113,7 +117,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The open sheet's session. Only touched on [worker], so taps apply in order. */
     private var sheetEdits: SheetEdits? = null
-    private var sheetItem: AppListItem? = null
+    private var sheetTarget: SheetTarget? = null
 
     /** Everything started by onStart, cancelled together by onStop. Only touched on the main thread. */
     private var session: CoroutineScope? = null
@@ -210,10 +214,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Shows a new list. If the selected tag is gone, the view falls back to All. */
+    /**
+     * Shows a new list. If the selected tag is gone, the view falls back to
+     * All, and an app that's gone (uninstalled, disabled or archived) drops
+     * out of the selection.
+     */
     private fun show(list: AppListState) {
         _state.update { list }
         _filter.update { resolveFilter(it, list.tags) }
+        _selection.update { pruneSelection(it, list.apps) }
     }
 
     fun selectFilter(filter: Filter) {
@@ -253,17 +262,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun sheetUi(list: AppListState): SheetUi? {
         val edits = sheetEdits ?: return null
-        val item = sheetItem ?: return null
-        val current = list.apps.firstOrNull { it.app.key == item.app.key } ?: item
-        return SheetUi(current, list.tags.map { ChipUi(it.id, it.name, edits.chip(it.id)) })
+        val header = when (val target = sheetTarget ?: return null) {
+            is SheetTarget.One -> SheetHeader.App(list.apps.firstOrNull { it.app.key == target.item.app.key } ?: target.item)
+            is SheetTarget.Many -> SheetHeader.Selection(target.apps.size)
+        }
+        return SheetUi(header, chipsFor(list.tags, edits))
     }
 
     /** A long-press: the tag sheet for one app, with a snapshot of its rows (decision A). */
     fun openSheet(item: AppListItem) {
-        _sheet.update { SheetUi(item, emptyList()) }
+        _sheet.update { SheetUi(SheetHeader.App(item), emptyList()) }
         write {
-            sheetItem = item
+            sheetTarget = SheetTarget.One(item)
             sheetEdits = repository.openSheet(listOf(item.app.key))
+        }
+    }
+
+    /** "Tag…" in multi-select: the tag sheet for every selected app, with a snapshot of their rows. */
+    fun openSelectionSheet() {
+        val selected = _selection.value?.takeIf { it.isNotEmpty() } ?: return
+        // In list order, so apps added to a tag in one go are appended alphabetically.
+        val apps = selectionInListOrder(selected, _state.value.apps)
+        if (apps.isEmpty()) return
+        _sheet.update { SheetUi(SheetHeader.Selection(apps.size), emptyList()) }
+        write {
+            sheetTarget = SheetTarget.Many(apps)
+            sheetEdits = repository.openSheet(apps)
+        }
+    }
+
+    /** "Select more apps" in one app's sheet: the sheet closes as usual, and multi-select starts with that app. */
+    fun selectMore() {
+        val app = (_sheet.value?.header as? SheetHeader.App)?.item ?: return
+        closeSheet()
+        _selection.update { setOf(app.app.key) }
+    }
+
+    /** A tap or long-press on a row in multi-select. */
+    fun toggleSelected(key: AppKey) {
+        _selection.update { it?.let { selected -> toggleSelection(selected, key) } }
+    }
+
+    /** "Select all": every app shown in the current view joins the selection. */
+    fun selectAll(shown: List<AppListItem>) {
+        _selection.update { it?.let { selected -> selectAllShown(selected, shown) } }
+    }
+
+    /** Back or ✕ leaves multi-select. */
+    fun endSelection() {
+        _selection.update { null }
+    }
+
+    /**
+     * "Remove from *tag*" in a tag view: the tag is removed from every selected
+     * app that has it, in one transaction, and the snackbar offers undo. The
+     * apps leave the view, so multi-select ends.
+     */
+    fun removeSelectionFromTag(tag: TagEntity) {
+        val selected = _selection.value ?: return
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                val had = repository.assignments().filter { it.tagId == tag.id }
+                    .mapTo(HashSet()) { AppKey(it.packageName, it.activityName) }
+                val apps = selected.filter { it in had }
+                val offer = if (apps.isEmpty()) {
+                    null
+                } else {
+                    UndoMessage.RemovedFromTag(tag.name, apps.size) to repository.removeTag(apps, tag.id)
+                }
+                offer to buildState()
+            }
+            show(list)
+            _selection.update { null }
+            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
         }
     }
 
@@ -288,12 +359,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ended = withContext(worker) {
                 val edits = sheetEdits
-                val item = sheetItem
+                val target = sheetTarget
                 sheetEdits = null
-                sheetItem = null
-                if (edits == null || item == null) return@withContext null
+                sheetTarget = null
+                if (edits == null || target == null) return@withContext null
                 val changed = edits.changedTags()
-                if (changed.isEmpty()) null else UndoMessage.SheetChanged(item.app.label, changed.size) to edits.undo()
+                if (changed.isEmpty()) return@withContext null
+                val message = when (target) {
+                    is SheetTarget.One -> UndoMessage.SheetChanged(target.item.app.label, changed.size)
+                    is SheetTarget.Many -> UndoMessage.SelectionChanged(target.apps.size, changed.size)
+                }
+                message to edits.undo()
             } ?: return@launch
             _undo.update { undoSlot.offer(ended.first, ended.second) }
         }
@@ -321,6 +397,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             delay((due - SystemClock.elapsedRealtime()).coerceAtLeast(0))
             refresh()
         }
+    }
+
+    /** What the open sheet acts on: one app, or the selection it was opened on. */
+    private sealed interface SheetTarget {
+        data class One(val item: AppListItem) : SheetTarget
+
+        data class Many(val apps: List<AppKey>) : SheetTarget
     }
 
     private companion object {

@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
 import org.appfiler.data.TagEntity
@@ -41,8 +42,9 @@ fun TagActionsSheet(tag: TagEntity, onRename: () -> Unit, onDelete: () -> Unit, 
     }
 }
 
+/** One action in a sheet: a full-width row with at least a 48dp target. */
 @Composable
-private fun SheetAction(label: String, onClick: () -> Unit) {
+internal fun SheetAction(label: String, onClick: () -> Unit, horizontalPadding: Dp = 24.dp) {
     Text(
         label,
         style = MaterialTheme.typography.bodyLarge,
@@ -50,6 +52,6 @@ private fun SheetAction(label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = horizontalPadding, vertical = 14.dp),
     )
 }
