@@ -99,4 +99,39 @@ class TagSheetStateTest {
         slot.dismiss(second.id)
         assertNull(slot.pending)
     }
+
+    // The slot is used on the ViewModel's worker, in the order the writes are
+    // made. These are the orders a tap can meet there.
+
+    @Test
+    fun `an undo tapped while a newer change is still being written does nothing`() {
+        val slot = UndoSlot()
+        val first = slot.offer(UndoMessage.Moved("Signal", 2), someUndo)
+        // Undo is tapped on the first snackbar, but the second change's write
+        // is already ahead of it on the worker, and offers its own undo first.
+        val second = slot.offer(UndoMessage.Moved("Camera", 1), otherUndo)
+        assertNull("the first snapshot would overwrite the second change", slot.take(first.id))
+        assertEquals("the second change can still be undone", second, slot.pending)
+    }
+
+    @Test
+    fun `a change with no undo of its own ends the pending undo`() {
+        val slot = UndoSlot()
+        val moved = slot.offer(UndoMessage.Moved("Games", 1), someUndo)
+        // A rename, a new tag, a tap in the sheet, or an app updated or uninstalled.
+        slot.clear()
+        assertNull(slot.pending)
+        assertNull("the move's snapshot would put back more than the move", slot.take(moved.id))
+    }
+
+    @Test
+    fun `a late dismiss after a clear changes nothing`() {
+        val slot = UndoSlot()
+        val first = slot.offer(UndoMessage.Moved("Games", 1), someUndo)
+        slot.clear()
+        val second = slot.offer(UndoMessage.Moved("Music", 2), otherUndo)
+        slot.dismiss(first.id)
+        assertEquals(second, slot.pending)
+        assertEquals(otherUndo, slot.take(second.id))
+    }
 }

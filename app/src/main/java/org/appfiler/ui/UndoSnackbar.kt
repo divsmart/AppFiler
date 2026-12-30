@@ -39,6 +39,12 @@ data class PendingUndo(val id: Long, val message: UndoMessage, val action: UndoA
  * The one pending undo (DESIGN.md: undo instead of confirmations). A new
  * change replaces it, so only the latest change can be undone. Plain Kotlin,
  * so it's a JVM test.
+ *
+ * An undo puts back a snapshot, so it's only right while nothing else has
+ * been written since its change. So every write clears it or replaces it,
+ * and the slot is used only where the writes are made, in the same order:
+ * an undo tapped while a newer change is still being written then finds
+ * that change in the slot, and does nothing.
  */
 class UndoSlot {
     private var nextId = 0L
@@ -51,6 +57,15 @@ class UndoSlot {
 
     /** The action to undo, if [id] is still the pending one. Clears the slot. */
     fun take(id: Long): UndoAction? = pending?.takeIf { it.id == id }?.also { pending = null }?.action
+
+    /**
+     * Something was written that offers no undo of its own (a new tag, a
+     * rename, a tap in the sheet, an app that was updated or uninstalled):
+     * the pending undo would now put back more than its own change, so it goes.
+     */
+    fun clear() {
+        pending = null
+    }
 
     /** The snackbar went without "Undo": forget it, unless a newer change replaced it. */
     fun dismiss(id: Long) {

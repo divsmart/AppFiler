@@ -6,6 +6,7 @@ import android.app.Application
 import android.database.sqlite.SQLiteConstraintException
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ fun tagNamesByApp(tags: List<TagEntity>, assignments: List<AppTagEntity>): Map<A
  * and the uninstall recheck 5 seconds after a first NotFound. ON_STOP cancels
  * all of it and clears the pending uninstall checks.
  */
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
     private val installed = InstalledApps(application)
     private val repository = TagRepository(AppFilerDatabase.get(application))
     private val icons = IconCache.get(application)
@@ -104,7 +105,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The open tag sheet, or null. */
     val sheet: StateFlow<SheetUi?> = _sheet.asStateFlow()
 
-    private val _filter = MutableStateFlow<Filter>(Filter.All)
+    /**
+     * The selected tag is kept in the saved state, so it's still selected
+     * when Android recreates AppFiler after stopping its process in the
+     * background. It isn't checked until the first refresh: a tag deleted
+     * meanwhile falls back to All then.
+     */
+    private val _filter = MutableStateFlow(saved.get<Long>(SAVED_FILTER_TAG)?.let(Filter::Tag) ?: Filter.All)
     /** All, or the selected tag's view. */
     val filter: StateFlow<Filter> = _filter.asStateFlow()
 
@@ -112,10 +119,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** The selected apps in multi-select, or null when not selecting. */
     val selection: StateFlow<Set<AppKey>?> = _selection.asStateFlow()
 
+    /** Only touched on [worker], in the same order as the writes; see [UndoSlot]. */
     private val undoSlot = UndoSlot()
     private val _undo = MutableStateFlow<PendingUndo?>(null)
     /** The change the snackbar offers to undo, or null. */
     val undo: StateFlow<PendingUndo?> = _undo.asStateFlow()
+
+    /** Changes the undo slot and shows what it offers now. Runs on [worker]. */
+    private fun <T> withUndoSlot(change: UndoSlot.() -> T): T = undoSlot.change().also { _undo.value = undoSlot.pending }
+
+    /** Offers [change]'s undo, if there is one. Runs on [worker]. */
+    private fun offerUndo(change: Pair<UndoMessage, UndoAction>?) {
+        if (change != null) withUndoSlot { offer(change.first, change.second) }
+    }
 
     /** The open sheet's session. Only touched on [worker], so taps apply in order. */
     private var sheetEdits: SheetEdits? = null
@@ -173,6 +189,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ensureActive()
             if (result is ReconcileResult.Done) {
                 repository.applyReconcile(result.remaps, result.deletedPackages)
+                // An app moved to a new activity, or gone: a snapshot taken
+                // before would put back rows under its old name.
+                if (result.remaps.isNotEmpty() || result.deletedPackages.isNotEmpty()) withUndoSlot { clear() }
             }
             // A failed lookup leaves the query itself usable; a failed, empty
             // or implausible query doesn't, so the last good list stays on screen.
@@ -203,10 +222,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** Runs [write] on [worker], then shows the list, and the open sheet, as stored afterwards. */
-    private fun write(write: () -> Unit) {
+    /**
+     * Runs [write] on [worker], then shows the list, and the open sheet, as
+     * stored afterwards. [write] offers no undo of its own, so it ends the
+     * pending one, unless it [readsOnly].
+     */
+    private fun write(readsOnly: Boolean = false, write: () -> Unit) {
         viewModelScope.launch {
             val (list, sheet) = withContext(worker) {
+                if (!readsOnly) withUndoSlot { clear() }
                 write()
                 val list = buildState()
                 list to sheetUi(list)
@@ -223,12 +247,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun show(list: AppListState) {
         _state.update { list }
-        _filter.update { resolveFilter(it, list.tags) }
+        setFilter(resolveFilter(_filter.value, list.tags))
         _selection.update { pruneSelection(it, list.apps) }
     }
 
     fun selectFilter(filter: Filter) {
-        _filter.update { resolveFilter(filter, _state.value.tags) }
+        setFilter(resolveFilter(filter, _state.value.tags))
+    }
+
+    /** Main thread, as the saved state requires. */
+    private fun setFilter(filter: Filter) {
+        _filter.value = filter
+        saved[SAVED_FILTER_TAG] = (filter as? Filter.Tag)?.id
     }
 
     /** "New tag" on the Tags screen. */
@@ -252,13 +282,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Delete happens at once; the snackbar offers undo: "Deleted Games (12 apps)". */
     fun deleteTag(tag: TagEntity) {
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
+            val list = withContext(worker) {
                 val count = repository.assignments().count { it.tagId == tag.id }
                 val undo = repository.deleteTag(tag.id)
-                (UndoMessage.TagDeleted(tag.name, count) to undo) to buildState()
+                offerUndo(UndoMessage.TagDeleted(tag.name, count) to undo)
+                buildState()
             }
             show(list)
-            _undo.update { undoSlot.offer(offer.first, offer.second) }
         }
     }
 
@@ -274,7 +304,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** A long-press: the tag sheet for one app, with a snapshot of its rows (decision A). */
     fun openSheet(item: AppListItem) {
         _sheet.update { SheetUi(SheetHeader.App(item), emptyList()) }
-        write {
+        // Only a snapshot: the pending undo stays until a chip is tapped.
+        write(readsOnly = true) {
             sheetTarget = SheetTarget.One(item)
             sheetEdits = repository.openSheet(listOf(item.app.key))
         }
@@ -287,7 +318,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val apps = selectionInListOrder(selected, _state.value.apps)
         if (apps.isEmpty()) return
         _sheet.update { SheetUi(SheetHeader.Selection(apps.size), emptyList()) }
-        write {
+        write(readsOnly = true) {
             sheetTarget = SheetTarget.Many(apps)
             sheetEdits = repository.openSheet(apps)
         }
@@ -323,7 +354,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun removeSelectionFromTag(tag: TagEntity) {
         val selected = _selection.value ?: return
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
+            val list = withContext(worker) {
                 val had = repository.assignments().filter { it.tagId == tag.id }
                     .mapTo(HashSet()) { AppKey(it.packageName, it.activityName) }
                 val apps = selected.filter { it in had }
@@ -332,11 +363,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     UndoMessage.RemovedFromTag(tag.name, apps.size) to repository.removeTag(apps, tag.id)
                 }
-                offer to buildState()
+                offerUndo(offer)
+                buildState()
             }
             show(list)
             _selection.update { null }
-            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
         }
     }
 
@@ -347,12 +378,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun moveApp(tagId: Long, key: AppKey, move: Move) {
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
-                val (moved, list) = moveAppNow(tagId, key, move)
-                moved?.let { UndoMessage.Moved(it.label, it.position) to it.undo } to list
+            val list = withContext(worker) {
+                val (moved, after) = moveAppNow(tagId, key, move)
+                offerUndo(moved?.let { UndoMessage.Moved(it.label, it.position) to it.undo })
+                after
             }
             show(list)
-            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
         }
     }
 
@@ -397,10 +428,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val list = buildState()
                 val after = list.tagApps[tagId].orEmpty()
                 val item = after.firstOrNull { it.app.key == key }
-                item?.let { UndoMessage.Moved(it.app.label, after.indexOf(it) + 1) to undo } to list
+                val offer = item?.let { UndoMessage.Moved(it.app.label, after.indexOf(it) + 1) to undo }
+                offerUndo(offer)
+                offer to list
             }
             show(list)
-            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
             done(offer != null)
         }
     }
@@ -418,10 +450,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val undo = repository.moveTagTo(tagId, to)
                 val list = buildState()
                 val index = list.tags.indexOfFirst { it.id == tagId }
-                (UndoMessage.Moved(list.tags[index].name, index + 1) to undo) to list
+                val offer = UndoMessage.Moved(list.tags[index].name, index + 1) to undo
+                offerUndo(offer)
+                offer to list
             }
             show(list)
-            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
             done(offer != null)
         }
     }
@@ -429,15 +462,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Moves a tag in the list of tags, by menu or TalkBack action, with undo. */
     fun moveTag(tag: TagEntity, move: Move) {
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
-                if (repository.tags().none { it.id == tag.id }) return@withContext null to buildState()
+            val list = withContext(worker) {
+                if (repository.tags().none { it.id == tag.id }) return@withContext buildState()
                 val undo = repository.moveTag(tag.id, move)
-                val list = buildState()
-                val index = list.tags.indexOfFirst { it.id == tag.id }
-                (UndoMessage.Moved(tag.name, index + 1) to undo) to list
+                val after = buildState()
+                val index = after.tags.indexOfFirst { it.id == tag.id }
+                offerUndo(UndoMessage.Moved(tag.name, index + 1) to undo)
+                after
             }
             show(list)
-            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
         }
     }
 
@@ -453,9 +486,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val app = (_sheet.value?.header as? SheetHeader.App)?.item ?: return
         _sheet.update { null }
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
+            val list = withContext(worker) {
                 val sheet = endSheet()
-                val (moved, list) = moveAppNow(tagId, app.app.key, move)
+                val (moved, after) = moveAppNow(tagId, app.app.key, move)
                 val offer = when {
                     moved != null && sheet != null ->
                         UndoMessage.MovedAfterSheet(moved.label, moved.position, sheet.changedTags) to
@@ -464,10 +497,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     sheet != null -> sheet.message to sheet.undo
                     else -> null
                 }
-                offer to list
+                offerUndo(offer)
+                after
             }
             show(list)
-            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
         }
     }
 
@@ -492,9 +525,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun closeSheet() {
         _sheet.update { null }
-        viewModelScope.launch {
-            val ended = withContext(worker) { endSheet() } ?: return@launch
-            _undo.update { undoSlot.offer(ended.message, ended.undo) }
+        viewModelScope.launch(worker) {
+            endSheet()?.let { offerUndo(it.message to it.undo) }
         }
     }
 
@@ -517,17 +549,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return EndedSheet(changed, message, edits.undo())
     }
 
-    /** "Undo" on the snackbar. */
+    /**
+     * "Undo" on the snackbar. Taken on [worker], just before it's written, so
+     * a change written since (even one whose snackbar hasn't shown yet)
+     * means this undo is out of date, and it does nothing.
+     */
     fun undo(id: Long) {
-        val action = undoSlot.take(id) ?: return
-        _undo.update { null }
-        write { repository.undo(action) }
+        viewModelScope.launch {
+            val (list, sheet) = withContext(worker) {
+                val action = withUndoSlot { take(id) } ?: return@withContext null
+                repository.undo(action)
+                val list = buildState()
+                list to sheetUi(list)
+            } ?: return@launch
+            show(list)
+            _sheet.update { if (it == null) null else sheet }
+        }
     }
 
     /** The snackbar went without "Undo". */
     fun dismissUndo(id: Long) {
-        undoSlot.dismiss(id)
-        _undo.update { undoSlot.pending }
+        viewModelScope.launch(worker) { withUndoSlot { dismiss(id) } }
     }
 
     /** Runs the full refresh again when the earliest pending uninstall check is due. */
@@ -550,5 +592,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val CALLBACK_DEBOUNCE_MS = 500L
+        const val SAVED_FILTER_TAG = "filter_tag"
     }
 }

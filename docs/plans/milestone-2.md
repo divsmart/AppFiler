@@ -117,6 +117,8 @@ A small plain-Kotlin `UninstallCheck` holds the first-`NotFound` times between r
 
 **Test app rule (set by the maintainer on 2026-12-30).** Every disable, archive, update, uninstall and reinstall check, in this step and every later one, uses only the throwaway test app in `~/Projets/AppFiler-testapp`, outside the repository: package `org.appfiler.testapp`, one launcher icon, no permissions, no dependency beyond the Android platform. It's built by its `build.sh` with the SDK's own tools (`aapt2`, `javac`, `d8`, `apksigner`), and `./build.sh 2` gives a higher version for the update checks. **No other app on the Pixel is ever disabled, archived, uninstalled or reinstalled**, except AppFiler debug and its own test APK. Where the table below says `<pkg>`, it means `org.appfiler.testapp`, and `<apk>` means one of its builds. The one exception is the "Real store update" row below: the maintainer does it by hand on the phone, through the store, when a real update is pending. It isn't on hold, and no step waits for it.
 
+**Simulated input rule (set by the maintainer on 2026-12-30).** Before every simulated tap or swipe (`adb shell input`), check that AppFiler debug is the app in the foreground (`topResumedActivity` is `org.appfiler.debug/…`), and don't send the input if it isn't. Never tap an app row unless the check needs it, and then only the row of `org.appfiler.testapp`: a tap on a row opens that app. A tap meant for a filter chip hit a row's tag label during step 12 and opened another app, which then received the swipes meant for AppFiler.
+
 | Case | How to produce it | Expected |
 |---|---|---|
 | Update, AppFiler closed | Tag the app, close AppFiler, `adb install -r <apk>` | Tags kept. *(step 9)* Its position in each tag kept. |
@@ -229,6 +231,7 @@ Why each choice:
 **Undo** (DESIGN.md: undo instead of confirmations):
 
 - Every change returns its inverse as an undo action, held in the ViewModel. A snackbar offers "Undo". A new change replaces the pending undo.
+- An undo puts back a snapshot, so it applies only while nothing else has been written since its change. A change that offers no undo of its own (a new tag, a rename, a tap in the sheet, a reconcile that remapped or deleted rows) clears the pending undo, and its snackbar goes. Opening the sheet writes nothing, so it doesn't. The pending undo is offered, taken and cleared on the same single worker thread as the writes, in their order, so an Undo tapped while a newer change is still being written does nothing, instead of overwriting that change. (Added after step 12, when tracing how an Undo could fail to apply.)
 - Deleting a tag keeps a snapshot of the tag row and all its `app_tag` and `app_tag_removed` rows. Undo re-inserts them in one transaction with the same ids and positions.
 - No soft-delete columns. Undo is lost if the process dies within those few seconds, which is acceptable.
 
