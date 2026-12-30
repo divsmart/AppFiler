@@ -87,3 +87,8 @@ or build services that download anything.
   person can make; the maintainer adds it with `git commit -s` after review.
 - Do add the `Co-Authored-By: Claude …` trailer to commits Claude helped with.
 - Commit messages say *why* the change was made.
+
+## Changelog
+
+- Every change a user would notice gets a line under "Unreleased" in
+  `CHANGELOG.md`, in plain language.

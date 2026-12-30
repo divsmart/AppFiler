@@ -8,7 +8,7 @@ Website: https://www.appfiler.org · Forum: https://discuss.appfiler.org
 >
 > *Rassurez-vous : aucune filature ici. AppFiler range vos applis, rien de plus.*
 
-> **Status:** early skeleton. The project builds an empty app with no permissions, and nothing more yet. Most of this README is still the design, posted for comments while the features are built.
+> **Status:** in development. Listing, tagging and reordering apps work in development builds. Widgets come next. There's no release to download yet. Much of this README is still the design, posted for comments while the features are built.
 >
 > AppFiler is an independent project, built and tested on GrapheneOS but not affiliated with or endorsed by the GrapheneOS project.
 >
@@ -42,9 +42,17 @@ No permissions doesn't mean no information. To do its job, AppFiler reads the li
 
 The aim is an app that never asks you to approve a permission at all. These rules aren't up for negotiation in pull requests either—see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Planned features
+## Working now
 
-**Tags.** Give any app as many tags as you like. One app can sit under both Banking and Travel.
+These work in development builds. There's no release to download yet.
+
+**Your apps, under your tags.** Long-press an app to tag it, or tag several at once. An app can carry as many tags as you like, so one can sit under both Banking and Travel.
+
+**Your order.** Drag tags, and the apps within a tag, into the order you want.
+
+**Undo.** Tagging, moving and deleting can be undone for a few seconds.
+
+## Planned features
 
 **One widget, one tag or several.** Put a Banking widget, a Tools widget, a Church widget on your home screen, the way Apps2Org did: give a widget one tag and it shows that tag's apps as a plain grid. Or give one widget several tags, and it adds a vertical column of tabs down the side, with Favorites at the top. Tap an icon in the widget and the app opens. Your launcher stays untouched.
 
@@ -107,7 +115,7 @@ On the phone, Settings → Apps → AppFiler → Permissions shows the same thin
 - Kotlin and Jetpack Compose, targeting current Android
 - Minimum Android 8.0 (API 26), the first version where Android can report which apps changed since the last check
 - Developed and tested on GrapheneOS
-- Tested in the phone's main user profile; support for work profiles and other user profiles is still to be decided
+- Shows the apps of the profile it's installed in. Installed in a work profile or for another user, it's a separate copy with its own tags. Only the main profile is tested
 - Signed APKs on GitHub Releases, with SHA-256 checksums
 - No self-updating code, in line with the rules of security-focused stores such as Accrescent
 
