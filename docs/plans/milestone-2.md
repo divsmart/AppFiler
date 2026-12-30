@@ -380,11 +380,23 @@ KSP 2.3.x is no longer tied to a Kotlin version. Its release notes record AGP 9 
 | Guava's own: `failureaccess` 1.0.2, `listenablefuture` (empty), `error_prone_annotations`, `j2objc-annotations`, `com.google.code.findbugs:jsr305` 3.0.2 | | Apache 2.0 |
 | Guava's `org.checkerframework:checker-qual` | 3.42.0 | **MIT** |
 | `org.jetbrains.kotlin:kotlin-metadata-jvm` | 2.2.0 | Apache 2.0 |
-| `org.jetbrains.kotlin:kotlin-reflect` | asks for 2.0.10; resolved in step 4 | Apache 2.0 |
+| `org.jetbrains.kotlin:kotlin-reflect` | 2.0.10 (resolved in step 4) | Apache 2.0 |
 | `org.jetbrains.kotlinx:kotlinx-serialization-json` (+ `-core`) | 1.8.1 | Apache 2.0 |
 | `commons-codec:commons-codec` | 1.15 | Apache 2.0 |
 | `com.intellij:annotations` | 12.0 | Apache 2.0 |
-| `com.google.devtools.ksp:symbol-processing-api` | asks for 2.0.10-1.0.24; expected to resolve to the plugin's 2.3.16, recorded in step 4 | Apache 2.0 |
+| `com.google.devtools.ksp:symbol-processing-api` | **2.0.10-1.0.24** on the processor classpath, as `room-compiler` asks (resolved in step 4; approved). KSP itself runs on its own 2.3.16 API from `kspPluginClasspath`. | Apache 2.0 |
+
+**Also on the processor classpath, resolved in step 4 and approved by the maintainer on 2026-12-30.** §7 didn't name these before step 4 resolved the tree. All are Apache 2.0 and build time only:
+
+| Artifact | Resolved version | Licence | What it is |
+|---|---|---|---|
+| `org.jetbrains:annotations` | 13.0 | Apache 2.0 | JetBrains' nullability annotations |
+| `org.jetbrains.kotlinx:kotlinx-serialization-bom` | 1.8.1 | Apache 2.0 | A BOM: a POM of version constraints, with no code |
+| `androidx.annotation:annotation` (+ `annotation-jvm`) | 1.9.1 | Apache 2.0 | Also in the APK, at 1.10.0 |
+| `org.jspecify:jspecify` | 1.0.0 | Apache 2.0 | Also in the APK |
+| `org.jetbrains.kotlin:kotlin-stdlib` | 2.2.0 | Apache 2.0 | Kotlin's standard library, for the processor |
+
+The resolved processor classpath is `kspReleaseKotlinProcessorClasspath`. KSP's analysis engine, `symbol-processing-aa-embeddable` 2.3.16, comes through a configuration Gradle's reports don't show.
 
 Two build-time artifacts aren't Apache 2.0: `room-external-antlr` (BSD-3-Clause) and `checker-qual` (MIT). Both are free and GPL-compatible, neither reaches the APK, and both are approved (answer 2).
 
@@ -506,7 +518,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - foreign keys are enforced.
 - **Checks:**
   - the `releaseRuntimeClasspath` diff matches §7;
-  - the KSP processor classpath (`./gradlew :app:dependencies --configuration kspRelease`, or whichever `ksp…` configuration KSP 2.3.16 creates) shows `room-compiler`'s tree as in §7, with resolved versions recorded;
+  - the KSP processor classpath (`./gradlew :app:dependencies --configuration kspReleaseKotlinProcessorClasspath`) shows `room-compiler`'s tree as in §7, with resolved versions recorded;
   - `./gradlew buildEnvironment` before and after shows only the KSP plugin's artifacts added to the build classpath;
   - the merged manifest has no Room service and no `uses-permission`; aapt2;
   - the dexdump network count hasn't grown.
@@ -562,6 +574,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - `res/values/strings.xml` and `res/drawable/` icons.
   - It adds the `ON_START` refresh, the `LauncherApps` callback, the 5-second recheck (cancelled on `ON_STOP`), the failed-query message, the first-use hint, and tap to open.
 - **Tests:** JVM: alphabetical sorting with `Collator` (accents, case); the hint shows only while nothing is tagged.
+- **Checks:** the CLAUDE.md permission checks, and **the networking check on the release APK, repeated** (§7, point 5). Until this step nothing opens the database, so R8 removes all of Room from the release APK, and the check in step 4 couldn't cover Room's code. From this step it's in the APK. The count must still be no higher than the baseline's.
 - **On the phone:**
   - The list matches the launcher's apps, and an app with two icons shows twice. Tapping opens the app. The hint shows.
   - Install an app while AppFiler is closed: it's there on return. Install one while AppFiler is on screen: it appears (this is the callback check from §1). Uninstall one: it goes at once.

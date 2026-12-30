@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package org.appfiler.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+
+/**
+ * Plain reads and writes on the three tables. Only TagRepository (step 5)
+ * calls these for real, inside transactions that keep the invariant between
+ * app_tag and app_tag_removed.
+ */
+@Dao
+interface TagDao {
+    /** Fails with a constraint error if another tag has the same name key. */
+    @Insert
+    fun insertTag(tag: TagEntity): Long
+
+    @Update
+    fun updateTag(tag: TagEntity): Int
+
+    /** Deleting a tag also deletes its app_tag and app_tag_removed rows (ON DELETE CASCADE). */
+    @Query("DELETE FROM tag WHERE id = :id")
+    fun deleteTag(id: Long): Int
+
+    @Query("SELECT * FROM tag WHERE id = :id")
+    fun getTag(id: Long): TagEntity?
+
+    @Query("SELECT * FROM tag ORDER BY position, id")
+    fun getTags(): List<TagEntity>
+
+    @Insert
+    fun insertAppTag(row: AppTagEntity)
+
+    @Query("SELECT * FROM app_tag WHERE package_name = :packageName AND activity_name = :activityName ORDER BY tag_id")
+    fun getAppTags(packageName: String, activityName: String): List<AppTagEntity>
+
+    @Query("SELECT * FROM app_tag WHERE tag_id = :tagId ORDER BY position")
+    fun getAppsInTag(tagId: Long): List<AppTagEntity>
+
+    @Insert
+    fun insertRemoved(row: AppTagRemovedEntity)
+
+    @Query("SELECT * FROM app_tag_removed WHERE tag_id = :tagId ORDER BY package_name, activity_name")
+    fun getRemovedForTag(tagId: Long): List<AppTagRemovedEntity>
+}

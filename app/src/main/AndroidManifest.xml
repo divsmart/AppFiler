@@ -29,6 +29,16 @@
         android:theme="@style/Theme.AppFiler"
         tools:targetApi="31">
 
+        <!--
+            Room declares this service for multi-instance invalidation, which
+            keeps several processes' views of one database in step. AppFiler
+            has one process and never calls enableMultiInstanceInvalidation(),
+            so remove it.
+        -->
+        <service
+            android:name="androidx.room.MultiInstanceInvalidationService"
+            tools:node="remove" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true">

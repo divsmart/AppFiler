@@ -5,6 +5,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 // Release signing is read from keystore.properties (git-ignored) when it
@@ -98,6 +99,12 @@ android {
     }
 }
 
+// Room writes each schema version here. The files are committed, so every
+// future migration can be tested against the exact schema it starts from.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
@@ -105,6 +112,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    implementation(libs.androidx.room.runtime)
+    // Build time only: generates Room's database and DAO code.
+    ksp(libs.androidx.room.compiler)
 
     // Tests only: never in the APK (see docs/plans/milestone-2.md, section 7).
     testImplementation(libs.junit)
