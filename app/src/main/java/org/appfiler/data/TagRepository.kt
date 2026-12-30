@@ -202,7 +202,9 @@ class TagRepository(private val db: AppFilerDatabase) {
     }
 
     /** Applies the inverse of a change, in one transaction. */
-    fun undo(action: UndoAction): Unit = transaction {
+    fun undo(action: UndoAction): Unit = transaction { applyUndo(action) }
+
+    private fun applyUndo(action: UndoAction) {
         when (action) {
             is UndoAction.RestorePairs -> action.pairs.forEach(::restore)
             is UndoAction.DeleteCreatedTag -> dao.deleteTag(action.tagId)
@@ -219,6 +221,7 @@ class TagRepository(private val db: AppFilerDatabase) {
                 action.createdTags.forEach(dao::deleteTag)
                 action.pairs.forEach(::restore)
             }
+            is UndoAction.Combined -> action.actions.forEach(::applyUndo)
         }
     }
 

@@ -89,6 +89,21 @@
     <string name="create">Create</string>
     <string name="cancel">Cancel</string>
 
+    <!-- Reordering by menu, in the sheets and as TalkBack actions on a row. -->
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="move_to_top">Move to top</string>
+    <string name="move_to_bottom">Move to bottom</string>
+    <!-- Undo, after a move; TalkBack announces it: "Moved Signal to position 2". -->
+    <string name="moved_to_position">Moved %1$s to position %2$d</string>
+    <!-- Undo, after a Move from a tag sheet where tags were also changed. One
+         Undo reverses both, so the message names both: "Moved Signal to
+         position 2 and changed 1 tag". -->
+    <plurals name="moved_and_tags_changed">
+        <item quantity="one">Moved %1$s to position %2$d and changed %3$d tag</item>
+        <item quantity="other">Moved %1$s to position %2$d and changed %3$d tags</item>
+    </plurals>
+
     <!-- The list couldn't be read. Stored tags are untouched. -->
     <string name="refresh_failed">Couldn\'t read the list of apps</string>
     <string name="try_again">Try again</string>

@@ -96,7 +96,7 @@ The aim: organizing should be close to effortless. The user should rarely have t
 
 **Drag and drop for ordering.** Drag to reorder apps within a tag and the tags themselves; widgets follow that order. Dragging an app onto a tag also files it, as a shortcut. Home-screen widgets can't support dragging inside them (Android only lets launchers move or resize a whole widget), so all rearranging happens in AppFiler.
 
-**Undo instead of confirmations.** Every change can be undone for a few seconds, so no action needs an "Are you sure?" dialog. Changes made in the tag sheet are undone together, from one "Undo" shown when the sheet closes.
+**Undo instead of confirmations.** Every change can be undone for a few seconds, so no action needs an "Are you sure?" dialog. Changes made in the tag sheet are undone together, from one "Undo" shown when the sheet closes. A Move made from the sheet is undone together with them.
 
 **Tags created in place.** A new tag can be created from inside the chip list, without leaving the current screen.
 

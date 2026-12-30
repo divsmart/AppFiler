@@ -284,10 +284,19 @@ There's one activity and no navigation library. Screens are switched by state, a
 
 **Undo for the sheet.** A snackbar would sit under the modal sheet, out of sight. So inside the sheet, a tap is undone by tapping again, which the rule above makes exact. When the sheet closes, if anything changed, **one** snackbar offers to undo the whole sheet: "Signal: 2 tags changed · Undo". Undo restores the snapshot for every app, and deletes any tag created in the sheet.
 
+- **Closing by "Select more apps"** is an ordinary close: the sheet's undo is offered, and stays available while selecting.
+- **A Move from the sheet** (in a tag view, step 11) closes the sheet first, which ends its session, so no later tap can restore a position the move has renumbered. If chips were changed in that sheet, **one** undo reverses both, in one transaction: the move, then the whole sheet, back to the exact rows from when it opened, deleting any tag created in it. The snackbar names both: "Moved Signal to position 2 and changed 1 tag · Undo". If the sheet changed nothing, the undo is the move's alone. (Decided by the maintainer on 2026-12-30, after step 11 showed that the move's undo would otherwise replace the sheet's.)
+
 **Multi-select.**
 
 - Entered from "Select more apps" in the sheet. In selection mode, a tap or a long-press toggles a row. Back or the ✕ button leaves.
 - A contextual top bar shows "N selected", with "Tag…" (opens the sheet for the selection) and "Select all". In a tag view, it also offers "Remove from *tag*".
+- Details settled in step 10, and approved by the maintainer on 2026-12-30:
+  - Selection stays on after the "Tag…" sheet closes. "Remove from *tag*" ends it, because the apps leave the view.
+  - The filter can change while selecting. Apps selected in another view still count in "N selected", and "Tag…" applies to them too.
+  - "Select all" adds every app shown in the current view to the selection.
+  - A selected app that is uninstalled, disabled or archived drops out of the selection.
+  - A mixed chip has a dash, and a selected row a checkbox and a tint, so neither depends on colour alone.
 
 **Tags screen.**
 
@@ -634,10 +643,14 @@ This step pauses part-way. First the build changes alone: I show the classpath a
 
 The accessible path comes first, so it's never missing.
 
-- **Files:** the sheets' Move actions, `semantics { customActions }` on app rows (in tag views) and tag rows, and ViewModel changes.
-- **Tests:** JVM: the `Positions` edge cases (first, last, a single item, hidden neighbours).
+- **Files:** the sheets' Move actions, `semantics { customActions }` on app rows (in tag views) and tag rows, `UndoAction.Combined` and `TagRepository.undo` for a Move from the sheet (§6, "Undo for the sheet"), and ViewModel changes.
+- Menus and TalkBack offer only the moves that do something: the first item has no "Move up", the last no "Move down", and a single item none. The undo snackbar says where the item went ("Moved Signal to position 2"), which TalkBack announces.
+- **Tests:**
+  - JVM: the `Positions` edge cases (first, last, a single item, hidden neighbours), and which moves a menu offers.
+  - Instrumented, a Move from the sheet after chip changes: one undo restores the exact opening rows in both tables, positions and sources included, and deletes a tag created in the sheet; the same after the moved tag's own chip was turned off and on; a sheet that changed nothing gives the move's undo alone; and a combined undo is all-or-nothing.
 - **On the phone:**
   - Move apps and tags with the menu actions, and undo each move.
+  - In a tag view, change a chip in an app's sheet, then Move from the same sheet: the snackbar names both, and one Undo reverses both. Change a chip, then "Select more apps": the sheet's undo is still offered.
   - With TalkBack: the actions menu on a row offers the moves, and each one works and is announced.
   - The widget-facing order (the tag view order) matches.
 

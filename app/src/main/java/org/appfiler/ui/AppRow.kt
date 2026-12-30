@@ -29,8 +29,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -50,6 +52,8 @@ import org.appfiler.data.AppKey
  * In multi-select, [selected] is true or false instead of null: a tap or a
  * long-press toggles the row, which shows a checkbox and a tinted background,
  * and TalkBack reads it as checked or not checked.
+ *
+ * [actions] are TalkBack custom actions, such as the moves in a tag view.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -60,6 +64,7 @@ fun AppRow(
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
     onToggle: () -> Unit = {},
+    actions: List<CustomAccessibilityAction> = emptyList(),
 ) {
     val label = item.app.label
     val description = if (item.tags.isEmpty()) {
@@ -92,6 +97,7 @@ fun AppRow(
             .then(clicks)
             .semantics(mergeDescendants = true) {
                 contentDescription = description
+                if (actions.isNotEmpty()) customActions = actions
                 if (selected != null) {
                     role = Role.Checkbox
                     toggleableState = ToggleableState(selected)

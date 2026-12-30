@@ -30,9 +30,11 @@ import org.appfiler.apps.UninstallCheck
 import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.AppKey
 import org.appfiler.data.AppTagEntity
+import org.appfiler.data.Move
 import org.appfiler.data.SheetEdits
 import org.appfiler.data.TagEntity
 import org.appfiler.data.TagRepository
+import org.appfiler.data.UndoAction
 import org.appfiler.tags.TagNameResult
 import java.text.Collator
 import java.util.Comparator
@@ -338,6 +340,88 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Moves an app within a tag, by menu or TalkBack action. The move counts
+     * only the apps shown, so a hidden app keeps its place. The snackbar
+     * says where the app is now, which TalkBack announces, and offers undo.
+     */
+    fun moveApp(tagId: Long, key: AppKey, move: Move) {
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                val (moved, list) = moveAppNow(tagId, key, move)
+                moved?.let { UndoMessage.Moved(it.label, it.position) to it.undo } to list
+            }
+            show(list)
+            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
+        }
+    }
+
+    /** What a move did: where the app is now, and its undo. */
+    private class Moved(val label: String, val position: Int, val undo: UndoAction)
+
+    /**
+     * Moves an app within a tag, and returns the move (null if nothing moved)
+     * with the list as stored afterwards. Runs on [worker].
+     */
+    private fun moveAppNow(tagId: Long, key: AppKey, move: Move): Pair<Moved?, AppListState> {
+        val present = lastApps.mapTo(HashSet()) { it.key }
+        val inTag = repository.assignments().any {
+            it.tagId == tagId && it.packageName == key.packageName && it.activityName == key.activityName
+        }
+        // The app left the tag or the list since the menu was shown: nothing to move.
+        if (!inTag || key !in present) return null to buildState()
+        val undo = repository.moveApp(tagId, key, move) { it in present }
+        val list = buildState()
+        val shown = list.tagApps[tagId].orEmpty()
+        val item = shown.firstOrNull { it.app.key == key }
+        return item?.let { Moved(it.app.label, shown.indexOf(it) + 1, undo) } to list
+    }
+
+    /** Moves a tag in the list of tags, by menu or TalkBack action, with undo. */
+    fun moveTag(tag: TagEntity, move: Move) {
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                if (repository.tags().none { it.id == tag.id }) return@withContext null to buildState()
+                val undo = repository.moveTag(tag.id, move)
+                val list = buildState()
+                val index = list.tags.indexOfFirst { it.id == tag.id }
+                (UndoMessage.Moved(tag.name, index + 1) to undo) to list
+            }
+            show(list)
+            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
+        }
+    }
+
+    /**
+     * A Move action in one app's sheet, in a tag view. The sheet closes, which
+     * ends its session, so no later tap restores a position the move has
+     * renumbered; then the app moves. If chips were changed in the sheet,
+     * one undo reverses both, in one transaction: the move first, then the
+     * whole sheet, back to the rows as they were when it opened, deleting
+     * any tag created in it. Otherwise the undo is the move's alone.
+     */
+    fun moveFromSheet(tagId: Long, move: Move) {
+        val app = (_sheet.value?.header as? SheetHeader.App)?.item ?: return
+        _sheet.update { null }
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                val sheet = endSheet()
+                val (moved, list) = moveAppNow(tagId, app.app.key, move)
+                val offer = when {
+                    moved != null && sheet != null ->
+                        UndoMessage.MovedAfterSheet(moved.label, moved.position, sheet.changedTags) to
+                            UndoAction.moveFromSheet(moved.undo, sheet.undo)
+                    moved != null -> UndoMessage.Moved(moved.label, moved.position) to moved.undo
+                    sheet != null -> sheet.message to sheet.undo
+                    else -> null
+                }
+                offer to list
+            }
+            show(list)
+            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
+        }
+    }
+
     /** A tap on a tag's chip in the sheet, saved at once. */
     fun tapChip(tagId: Long) = write {
         sheetEdits = repository.tapInSheet(sheetEdits ?: return@write, tagId)
@@ -353,26 +437,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The sheet closed: one undo for everything done in it, if anything changed. */
+    /**
+     * The sheet closed, by swipe, Back or "Select more apps": one undo for
+     * everything done in it, if anything changed.
+     */
     fun closeSheet() {
         _sheet.update { null }
         viewModelScope.launch {
-            val ended = withContext(worker) {
-                val edits = sheetEdits
-                val target = sheetTarget
-                sheetEdits = null
-                sheetTarget = null
-                if (edits == null || target == null) return@withContext null
-                val changed = edits.changedTags()
-                if (changed.isEmpty()) return@withContext null
-                val message = when (target) {
-                    is SheetTarget.One -> UndoMessage.SheetChanged(target.item.app.label, changed.size)
-                    is SheetTarget.Many -> UndoMessage.SelectionChanged(target.apps.size, changed.size)
-                }
-                message to edits.undo()
-            } ?: return@launch
-            _undo.update { undoSlot.offer(ended.first, ended.second) }
+            val ended = withContext(worker) { endSheet() } ?: return@launch
+            _undo.update { undoSlot.offer(ended.message, ended.undo) }
         }
+    }
+
+    /** A sheet session that changed something: how many tags, what the snackbar says, and its undo. */
+    private class EndedSheet(val changedTags: Int, val message: UndoMessage, val undo: UndoAction.RestoreSheet)
+
+    /** Ends the open sheet's session. Returns null if it changed nothing. Runs on [worker]. */
+    private fun endSheet(): EndedSheet? {
+        val edits = sheetEdits
+        val target = sheetTarget
+        sheetEdits = null
+        sheetTarget = null
+        if (edits == null || target == null) return null
+        val changed = edits.changedTags().size
+        if (changed == 0) return null
+        val message = when (target) {
+            is SheetTarget.One -> UndoMessage.SheetChanged(target.item.app.label, changed)
+            is SheetTarget.Many -> UndoMessage.SelectionChanged(target.apps.size, changed)
+        }
+        return EndedSheet(changed, message, edits.undo())
     }
 
     /** "Undo" on the snackbar. */

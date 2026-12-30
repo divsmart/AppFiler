@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -29,15 +29,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
+import org.appfiler.data.Move
+import org.appfiler.data.Positions
 import org.appfiler.data.TagEntity
 import org.appfiler.tags.TagNameResult
 
 /**
- * Every tag in order, with its app count. Tapping a tag offers Rename and
- * Delete. Delete happens at once, with an undo snackbar instead of "Are you
- * sure?". Back returns to the list.
+ * Every tag in order, with its app count. Tapping a tag offers Rename,
+ * Delete and the moves; TalkBack offers the moves as actions on the row.
+ * Delete happens at once, with an undo snackbar instead of "Are you sure?".
+ * Back returns to the list.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +53,7 @@ fun TagsScreen(
     onCreate: (TagNameResult.Valid) -> Unit,
     onRename: (TagEntity, TagNameResult.Valid) -> Unit,
     onDelete: (TagEntity) -> Unit,
+    onMove: (TagEntity, Move) -> Unit,
 ) {
     // Ids, not entities, so the dialogs survive rotation and always show the current tag.
     var actionsFor by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -82,13 +88,15 @@ fun TagsScreen(
                     )
                 }
             }
-            items(state.tags, key = { it.id }) { tag ->
+            itemsIndexed(state.tags, key = { _, it -> it.id }) { index, tag ->
                 val count = state.appCounts[tag.id] ?: 0
+                val actions = moveActions(Positions.available(index, state.tags.size)) { onMove(tag, it) }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
                         .clickable { actionsFor = tag.id }
+                        .semantics { if (actions.isNotEmpty()) customActions = actions }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
                     Text(tag.name, style = MaterialTheme.typography.bodyLarge)
@@ -105,8 +113,11 @@ fun TagsScreen(
     state.tags.firstOrNull { it.id == actionsFor }?.let { tag ->
         TagActionsSheet(
             tag,
+            moves = Positions.available(state.tags.indexOf(tag), state.tags.size),
             onRename = { actionsFor = null; renaming = tag.id },
             onDelete = { actionsFor = null; onDelete(tag) },
+            // The sheet closes, so the snackbar saying where the tag went can be seen.
+            onMove = { move -> actionsFor = null; onMove(tag, move) },
             onDismiss = { actionsFor = null },
         )
     }

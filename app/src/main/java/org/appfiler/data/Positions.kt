@@ -35,6 +35,21 @@ object Positions {
         return moveTo(order, item, to, isVisible)
     }
 
+    /**
+     * The moves a menu offers for the item at [index] of [size] visible items,
+     * in menu order: none that would do nothing. The first item can't go up,
+     * the last can't go down, and a single item can't move at all.
+     */
+    fun available(index: Int, size: Int): List<Move> {
+        if (index !in 0 until size) return emptyList()
+        return listOfNotNull(
+            Move.UP.takeIf { index > 0 },
+            Move.DOWN.takeIf { index < size - 1 },
+            Move.TOP.takeIf { index > 0 },
+            Move.BOTTOM.takeIf { index < size - 1 },
+        )
+    }
+
     /** Moves [item] to index [to] among the visible items: the general case behind [move] and dragging. */
     fun <T> moveTo(order: List<T>, item: T, to: Int, isVisible: (T) -> Boolean = { true }): List<T> {
         val visible = order.filter(isVisible).toMutableList()

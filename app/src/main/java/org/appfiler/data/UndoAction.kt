@@ -50,4 +50,22 @@ sealed interface UndoAction {
      * when the sheet opened, and every tag created in the sheet deleted.
      */
     data class RestoreSheet(val pairs: List<PairSnapshot>, val createdTags: List<Long>) : UndoAction
+
+    /**
+     * Undoes several changes as one, in one transaction: [actions] are
+     * applied in the order given, the latest change's inverse first. Used
+     * when a Move in a tag sheet follows chip changes in that sheet, so one
+     * Undo reverses the move and then the whole sheet.
+     */
+    data class Combined(val actions: List<UndoAction>) : UndoAction
+
+    companion object {
+        /**
+         * The one undo for a Move made from a tag sheet: the move's inverse,
+         * then the sheet's, so the rows end exactly as when the sheet opened.
+         * [sheet] is null when the sheet changed nothing.
+         */
+        fun moveFromSheet(move: UndoAction, sheet: RestoreSheet?): UndoAction =
+            if (sheet == null) move else Combined(listOf(move, sheet))
+    }
 }

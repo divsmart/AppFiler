@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -43,6 +43,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.appfiler.R
 import org.appfiler.data.AppKey
+import org.appfiler.data.ChipState
+import org.appfiler.data.Positions
 
 /** Which screen is showing. Screens are switched by state, with no navigation library. */
 enum class Screen { LIST, TAGS }
@@ -66,6 +68,7 @@ fun AppFilerApp(viewModel: MainViewModel) {
                 onCreate = viewModel::createTag,
                 onRename = viewModel::renameTag,
                 onDelete = viewModel::deleteTag,
+                onMove = viewModel::moveTag,
             )
         }
     }
@@ -131,20 +134,36 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             if (filter is Filter.Tag && shown.isEmpty()) {
                 item(key = "empty-tag") { Note(stringResource(R.string.empty_tag)) }
             }
-            items(shown, key = { "${it.app.key.packageName}/${it.app.key.activityName}" }) { item ->
+            itemsIndexed(shown, key = { _, it -> "${it.app.key.packageName}/${it.app.key.activityName}" }) { index, item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)
+                // In a tag view, the moves are TalkBack actions on the row (not while selecting).
+                val actions = if (filter is Filter.Tag && selection == null) {
+                    moveActions(Positions.available(index, shown.size)) { viewModel.moveApp(filter.id, item.app.key, it) }
+                } else {
+                    emptyList()
+                }
                 AppRow(
                     item,
                     onOpen = { if (!open(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) } },
                     onLongPress = { viewModel.openSheet(item) },
                     selected = selection?.let { item.app.key in it },
                     onToggle = { viewModel.toggleSelected(item.app.key) },
+                    actions = actions,
                 )
             }
         }
     }
 
     sheet?.let { open ->
+        // In a tag view, one app's sheet offers the moves, while the app still has that tag.
+        val tagId = (filter as? Filter.Tag)?.id
+        val app = (open.header as? SheetHeader.App)?.item?.app?.key
+        val stillTagged = open.chips.any { it.tagId == tagId && it.state == ChipState.ON }
+        val moves = if (tagId != null && app != null && stillTagged) {
+            Positions.available(shown.indexOfFirst { it.app.key == app }, shown.size)
+        } else {
+            emptyList()
+        }
         TagSheet(
             sheet = open,
             existingKeys = state.tags.mapTo(HashSet()) { it.nameKey },
@@ -152,6 +171,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             onCreate = viewModel::createTagInSheet,
             onSelectMore = viewModel::selectMore,
             onDismiss = viewModel::closeSheet,
+            moves = moves,
+            onMove = { move -> tagId?.let { viewModel.moveFromSheet(it, move) } },
         )
     }
 }

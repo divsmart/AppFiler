@@ -25,6 +25,12 @@ sealed interface UndoMessage {
 
     /** "Removed Games from 5 apps", from multi-select in a tag view. */
     data class RemovedFromTag(val name: String, val apps: Int) : UndoMessage
+
+    /** "Moved Signal to position 2", for an app in a tag or for a tag. */
+    data class Moved(val name: String, val position: Int) : UndoMessage
+
+    /** "Moved Signal to position 2 and changed 1 tag": a Move from a sheet whose chips changed, undone as one. */
+    data class MovedAfterSheet(val name: String, val position: Int, val tags: Int) : UndoMessage
 }
 
 data class PendingUndo(val id: Long, val message: UndoMessage, val action: UndoAction)
@@ -71,6 +77,9 @@ fun UndoSnackbar(pending: PendingUndo?, host: SnackbarHostState, onUndo: (Long) 
             }
             is UndoMessage.TagDeleted -> resources.getQuantityString(R.plurals.tag_deleted, m.apps, m.name, m.apps)
             is UndoMessage.RemovedFromTag -> resources.getQuantityString(R.plurals.removed_from_tag, m.apps, m.name, m.apps)
+            is UndoMessage.Moved -> resources.getString(R.string.moved_to_position, m.name, m.position)
+            is UndoMessage.MovedAfterSheet ->
+                resources.getQuantityString(R.plurals.moved_and_tags_changed, m.tags, m.name, m.position, m.tags)
         }
         when (host.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)) {
             SnackbarResult.ActionPerformed -> onUndo(shown.id)

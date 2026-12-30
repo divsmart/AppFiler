@@ -41,6 +41,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
 import org.appfiler.data.ChipState
+import org.appfiler.data.Move
 import org.appfiler.data.SheetEdits
 import org.appfiler.data.TagEntity
 import org.appfiler.tags.IcuGraphemeCounter
@@ -74,7 +75,8 @@ fun ChipState.toggleableState(): ToggleableState = when (this) {
  * The tag sheet for one app or a selection (decision A, plan §6). Each tap
  * is saved at once, so nothing is lost if the sheet is swiped away. Undo for
  * the whole sheet is offered once it closes. One app's sheet also offers
- * "Select more apps", which starts multi-select with that app.
+ * "Select more apps", which starts multi-select with that app, and in a tag
+ * view the [moves] that apply to the app there.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,6 +87,8 @@ fun TagSheet(
     onCreate: (TagNameResult.Valid) -> Unit,
     onSelectMore: () -> Unit,
     onDismiss: () -> Unit,
+    moves: List<Move> = emptyList(),
+    onMove: (Move) -> Unit = {},
 ) {
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -143,6 +147,7 @@ fun TagSheet(
             if (sheet.header is SheetHeader.App) {
                 // Full width, under the chips, as the sheet's actions (plan §6).
                 SheetAction(stringResource(R.string.select_more_apps), onSelectMore, horizontalPadding = 0.dp)
+                moves.forEach { move -> SheetAction(moveLabel(move), { onMove(move) }, horizontalPadding = 0.dp) }
             }
         }
     }
