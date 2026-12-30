@@ -160,7 +160,7 @@ private fun NewTagChip(onClick: () -> Unit) {
 
 /** The chip's shape. No fixed height: it grows with the font, and keeps a 48dp touch target. */
 @Composable
-private fun ChipFrame(
+internal fun ChipFrame(
     background: Color,
     border: BorderStroke?,
     modifier: Modifier,

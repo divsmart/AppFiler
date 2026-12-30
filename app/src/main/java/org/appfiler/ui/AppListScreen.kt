@@ -3,6 +3,11 @@
 package org.appfiler.ui
 
 import android.content.ActivityNotFoundException
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.Column
+import androidx.activity.compose.BackHandler
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -39,36 +44,78 @@ import kotlinx.coroutines.launch
 import org.appfiler.R
 import org.appfiler.data.AppKey
 
-/** The home screen: every launchable app, alphabetical. */
+/** Which screen is showing. Screens are switched by state, with no navigation library. */
+enum class Screen { LIST, TAGS }
+
+/** The whole app: the list or the Tags screen, sharing one snackbar host for undo. */
+@Composable
+fun AppFilerApp(viewModel: MainViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val undo by viewModel.undo.collectAsStateWithLifecycle()
+    val snackbars = remember { SnackbarHostState() }
+    var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+
+    when (screen) {
+        Screen.LIST -> AppListScreen(viewModel, snackbars, onOpenTags = { screen = Screen.TAGS })
+        Screen.TAGS -> {
+            BackHandler { screen = Screen.LIST }
+            TagsScreen(
+                state = state,
+                snackbars = snackbars,
+                onBack = { screen = Screen.LIST },
+                onCreate = viewModel::createTag,
+                onRename = viewModel::renameTag,
+                onDelete = viewModel::deleteTag,
+            )
+        }
+    }
+    UndoSnackbar(undo, snackbars, onUndo = viewModel::undo, onDismiss = viewModel::dismissUndo)
+}
+
+/**
+ * The home screen. Under the top bar, once a tag exists, the filter row:
+ * "All" shows every launchable app alphabetically; a tag shows its apps in
+ * the tag's own order.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppListScreen(viewModel: MainViewModel) {
+fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpenTags: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
-    val undo by viewModel.undo.collectAsStateWithLifecycle()
+    val selected by viewModel.filter.collectAsStateWithLifecycle()
+    val filter = resolveFilter(selected, state.tags)
     val context = LocalContext.current
-    val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val shown = when (filter) {
+        Filter.All -> state.apps
+        is Filter.Tag -> state.tagApps[filter.id].orEmpty()
+    }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text(stringResource(R.string.app_name)) },
+                    actions = { TextButton(onClick = onOpenTags) { Text(stringResource(R.string.tags_button)) } },
+                )
+                if (state.tags.isNotEmpty()) {
+                    TagFilterRow(state.tags, filter, onSelect = viewModel::selectFilter, modifier = Modifier.padding(bottom = 8.dp))
+                }
+            }
+        },
         snackbarHost = { SnackbarHost(snackbars) },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
             if (state.refreshFailed) {
                 item(key = "refresh-failed") { RefreshFailed(onRetry = viewModel::retry) }
             }
-            if (state.showHint && state.loaded) {
-                item(key = "hint") {
-                    Text(
-                        text = stringResource(R.string.hint_long_press),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
-                }
+            if (filter == Filter.All && state.showHint && state.loaded) {
+                item(key = "hint") { Note(stringResource(R.string.hint_long_press)) }
             }
-            items(state.apps, key = { "${it.app.key.packageName}/${it.app.key.activityName}" }) { item ->
+            if (filter is Filter.Tag && shown.isEmpty()) {
+                item(key = "empty-tag") { Note(stringResource(R.string.empty_tag)) }
+            }
+            items(shown, key = { "${it.app.key.packageName}/${it.app.key.activityName}" }) { item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)
                 AppRow(
                     item,
@@ -84,11 +131,20 @@ fun AppListScreen(viewModel: MainViewModel) {
             sheet = open,
             existingKeys = state.tags.mapTo(HashSet()) { it.nameKey },
             onTap = viewModel::tapChip,
-            onCreate = viewModel::createTag,
+            onCreate = viewModel::createTagInSheet,
             onDismiss = viewModel::closeSheet,
         )
     }
-    UndoSnackbar(undo, snackbars, onUndo = viewModel::undo, onDismiss = viewModel::dismissUndo)
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+    )
 }
 
 /** "Couldn't read the list of apps", with "Try again". Announced by TalkBack when it appears. */

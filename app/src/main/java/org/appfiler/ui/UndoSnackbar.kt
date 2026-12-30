@@ -16,6 +16,9 @@ import org.appfiler.data.UndoAction
 sealed interface UndoMessage {
     /** "Signal: 2 tags changed". */
     data class SheetChanged(val label: String, val tags: Int) : UndoMessage
+
+    /** "Deleted Games (12 apps)". */
+    data class TagDeleted(val name: String, val apps: Int) : UndoMessage
 }
 
 data class PendingUndo(val id: Long, val message: UndoMessage, val action: UndoAction)
@@ -56,6 +59,7 @@ fun UndoSnackbar(pending: PendingUndo?, host: SnackbarHostState, onUndo: (Long) 
         val shown = pending ?: return@LaunchedEffect
         val message = when (val m = shown.message) {
             is UndoMessage.SheetChanged -> resources.getQuantityString(R.plurals.sheet_changed, m.tags, m.label, m.tags)
+            is UndoMessage.TagDeleted -> resources.getQuantityString(R.plurals.tag_deleted, m.apps, m.name, m.apps)
         }
         when (host.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)) {
             SnackbarResult.ActionPerformed -> onUndo(shown.id)

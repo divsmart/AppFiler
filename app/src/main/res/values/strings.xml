@@ -32,6 +32,32 @@
         <item quantity="other">%1$s: %2$d tags changed</item>
     </plurals>
     <string name="undo">Undo</string>
+    <!-- Undo, after deleting a tag: "Deleted Games (12 apps)". -->
+    <plurals name="tag_deleted">
+        <item quantity="one">Deleted %1$s (%2$d app)</item>
+        <item quantity="other">Deleted %1$s (%2$d apps)</item>
+    </plurals>
+
+    <!-- The filter row and tag views. -->
+    <string name="filter_all">All</string>
+    <string name="empty_tag">No apps have this tag yet. Long-press an app in All to add it.</string>
+
+    <!-- The Tags screen. -->
+    <string name="tags_button">Tags</string>
+    <string name="tags_title">Tags</string>
+    <string name="back">Back</string>
+    <string name="no_tags">No tags yet.</string>
+    <string name="new_tag_button">New tag</string>
+    <plurals name="tag_app_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="rename_title">Rename tag</string>
+    <string name="new_tag_title">New tag</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
 
     <!-- The list couldn't be read. Stored tags are untouched. -->
     <string name="refresh_failed">Couldn\'t read the list of apps</string>

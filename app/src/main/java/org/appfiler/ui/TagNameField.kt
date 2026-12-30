@@ -75,6 +75,8 @@ fun TagNameField(
     confirmLabel: String,
     onConfirm: (TagNameResult.Valid) -> Unit,
     modifier: Modifier = Modifier,
+    /** False in a dialog, which has its own confirm button. */
+    inlineConfirm: Boolean = true,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -100,11 +102,13 @@ fun TagNameField(
             keyboardActions = KeyboardActions(onDone = { confirm() }),
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
-        TextButton(
-            onClick = { confirm() },
-            enabled = state.canConfirm,
-            modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-        ) { Text(confirmLabel) }
+        if (inlineConfirm) {
+            TextButton(
+                onClick = { confirm() },
+                enabled = state.canConfirm,
+                modifier = Modifier.padding(start = 8.dp, top = 8.dp),
+            ) { Text(confirmLabel) }
+        }
     }
 }
 

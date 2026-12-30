@@ -50,6 +50,10 @@ data class AppListState(
     val refreshFailed: Boolean = false,
     /** Every tag, in order: the sheet's chips, and the keys a new name must not repeat. */
     val tags: List<TagEntity> = emptyList(),
+    /** Each tag's shown apps, in the tag's order. */
+    val tagApps: Map<Long, List<AppListItem>> = emptyMap(),
+    /** How many apps carry each tag, hidden ones included. */
+    val appCounts: Map<Long, Int> = emptyMap(),
 )
 
 /** Apps in alphabetical order for the user's language: accents and case sort as people expect. */
@@ -97,6 +101,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _sheet = MutableStateFlow<SheetUi?>(null)
     /** The open tag sheet, or null. */
     val sheet: StateFlow<SheetUi?> = _sheet.asStateFlow()
+
+    private val _filter = MutableStateFlow<Filter>(Filter.All)
+    /** All, or the selected tag's view. */
+    val filter: StateFlow<Filter> = _filter.asStateFlow()
 
     private val undoSlot = UndoSlot()
     private val _undo = MutableStateFlow<PendingUndo?>(null)
@@ -168,7 +176,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             lastRefreshFailed = result is ReconcileResult.Skipped
             buildState()
         }
-        _state.update { next }
+        show(next)
         scheduleRecheck()
     }
 
@@ -177,12 +185,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val tags = repository.tags()
         val assignments = repository.assignments()
         val tagNames = tagNamesByApp(tags, assignments)
+        val apps = sortApps(lastApps, Collator.getInstance()).map { AppListItem(it, tagNames[it.key].orEmpty()) }
         return AppListState(
             loaded = true,
-            apps = sortApps(lastApps, Collator.getInstance()).map { AppListItem(it, tagNames[it.key].orEmpty()) },
+            apps = apps,
             showHint = showHint(assignments),
             refreshFailed = lastRefreshFailed,
             tags = tags,
+            tagApps = appsByTag(tags, assignments, apps),
+            appCounts = appCounts(tags, assignments),
         )
     }
 
@@ -194,8 +205,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val list = buildState()
                 list to sheetUi(list)
             }
-            _state.update { list }
+            show(list)
             _sheet.update { if (it == null) null else sheet }
+        }
+    }
+
+    /** Shows a new list. If the selected tag is gone, the view falls back to All. */
+    private fun show(list: AppListState) {
+        _state.update { list }
+        _filter.update { resolveFilter(it, list.tags) }
+    }
+
+    fun selectFilter(filter: Filter) {
+        _filter.update { resolveFilter(filter, _state.value.tags) }
+    }
+
+    /** "New tag" on the Tags screen. */
+    fun createTag(name: TagNameResult.Valid) = write {
+        try {
+            repository.createTag(name)
+        } catch (e: SQLiteConstraintException) {
+            // Another tag took the name since the dialog checked it. Nothing was saved.
+        }
+    }
+
+    /** Rename, from the Tags screen. A case-only rename is allowed. */
+    fun renameTag(tag: TagEntity, name: TagNameResult.Valid) = write {
+        try {
+            repository.renameTag(tag.id, name)
+        } catch (e: SQLiteConstraintException) {
+            // Another tag took the name since the dialog checked it. Nothing was saved.
+        }
+    }
+
+    /** Delete happens at once; the snackbar offers undo: "Deleted Games (12 apps)". */
+    fun deleteTag(tag: TagEntity) {
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                val count = repository.assignments().count { it.tagId == tag.id }
+                val undo = repository.deleteTag(tag.id)
+                (UndoMessage.TagDeleted(tag.name, count) to undo) to buildState()
+            }
+            show(list)
+            _undo.update { undoSlot.offer(offer.first, offer.second) }
         }
     }
 
@@ -221,7 +273,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** "+ New tag" confirmed: the tag is created and applied straight away, and the sheet stays open. */
-    fun createTag(name: TagNameResult.Valid) = write {
+    fun createTagInSheet(name: TagNameResult.Valid) = write {
         val edits = sheetEdits ?: return@write
         try {
             sheetEdits = repository.createTagInSheet(edits, name).second

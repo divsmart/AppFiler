@@ -7,7 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import org.appfiler.ui.AppListScreen
+import org.appfiler.ui.AppFilerApp
 import org.appfiler.ui.MainViewModel
 import org.appfiler.ui.theme.AppFilerTheme
 
@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AppFilerTheme {
-                AppListScreen(viewModel)
+                AppFilerApp(viewModel)
             }
         }
     }
