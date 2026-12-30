@@ -291,6 +291,43 @@ class TagRepositoryTest {
         }
     }
 
+    // Drag to reorder (step 12): a drop is one move to an index, with one undo.
+
+    @Test
+    fun aDroppedAppMovesAmongVisibleAppsAndAHiddenOneKeepsItsSlot() {
+        val games = create("Games")
+        val hidden = AppKey("org.hidden", "org.hidden.Main")
+        // Gaps and a rule-sourced row, to prove the undo restores them exactly.
+        dao.insertAppTag(AppTagEntity(a.packageName, a.activityName, games, 0, TagSource.USER))
+        dao.insertAppTag(AppTagEntity(hidden.packageName, hidden.activityName, games, 3, TagSource.RULE))
+        dao.insertAppTag(AppTagEntity(b.packageName, b.activityName, games, 5, TagSource.USER))
+        dao.insertAppTag(AppTagEntity(c.packageName, c.activityName, games, 9, TagSource.CATEGORY))
+        val before = state()
+
+        // Shown: a, b, c. Drop a at index 2, after c.
+        val undo = repo.moveAppTo(games, a, 2) { it != hidden }
+        assertEquals(listOf(b, hidden, c, a), dao.getAppsInTag(games).map { AppKey(it.packageName, it.activityName) })
+        assertEquals(listOf(0, 1, 2, 3), dao.getAppsInTag(games).map { it.position })
+        assertEquals(TagSource.RULE, row(hidden, games)?.source)
+
+        repo.undo(undo)
+        assertEquals(before, state())
+    }
+
+    @Test
+    fun aDroppedTagMovesToItsIndexAndOneUndoPutsItBack() {
+        val games = create("Games")
+        val work = create("Work")
+        val chat = create("Chat")
+        val before = dao.getTags()
+
+        val undo = repo.moveTagTo(chat, 0)
+        assertEquals(listOf(chat, games, work), dao.getTags().map { it.id })
+
+        repo.undo(undo)
+        assertEquals(before, dao.getTags())
+    }
+
     /** Installs a trigger that makes [operation] on [table] fail for [app]. */
     private fun failWritesFor(app: AppKey, table: String, operation: String) {
         val row = if (operation == "DELETE") "OLD" else "NEW"

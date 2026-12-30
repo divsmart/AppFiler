@@ -377,6 +377,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return item?.let { Moved(it.app.label, shown.indexOf(it) + 1, undo) } to list
     }
 
+    /**
+     * A drag dropped an app at index [to] of a tag's shown apps: one drag,
+     * one write, one undo. [expected] is the shown order when the drag began.
+     * If it has changed since (an app came or went), the drop is out of date
+     * and nothing moves. [done] gets whether anything moved, on the main thread.
+     */
+    fun dropApp(tagId: Long, key: AppKey, expected: List<AppKey>, to: Int, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                val before = buildState()
+                val shown = before.tagApps[tagId].orEmpty().map { it.app.key }
+                val from = shown.indexOf(key)
+                if (shown != expected || from < 0 || to !in shown.indices || from == to) {
+                    return@withContext null to before
+                }
+                val present = lastApps.mapTo(HashSet()) { it.key }
+                val undo = repository.moveAppTo(tagId, key, to) { it in present }
+                val list = buildState()
+                val after = list.tagApps[tagId].orEmpty()
+                val item = after.firstOrNull { it.app.key == key }
+                item?.let { UndoMessage.Moved(it.app.label, after.indexOf(it) + 1) to undo } to list
+            }
+            show(list)
+            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
+            done(offer != null)
+        }
+    }
+
+    /** A drag dropped a tag at index [to] of the list of tags. Like [dropApp]: checked against [expected], one undo. */
+    fun dropTag(tagId: Long, expected: List<Long>, to: Int, done: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val (offer, list) = withContext(worker) {
+                val before = buildState()
+                val ids = before.tags.map { it.id }
+                val from = ids.indexOf(tagId)
+                if (ids != expected || from < 0 || to !in ids.indices || from == to) {
+                    return@withContext null to before
+                }
+                val undo = repository.moveTagTo(tagId, to)
+                val list = buildState()
+                val index = list.tags.indexOfFirst { it.id == tagId }
+                (UndoMessage.Moved(list.tags[index].name, index + 1) to undo) to list
+            }
+            show(list)
+            offer?.let { (message, action) -> _undo.update { undoSlot.offer(message, action) } }
+            done(offer != null)
+        }
+    }
+
     /** Moves a tag in the list of tags, by menu or TalkBack action, with undo. */
     fun moveTag(tag: TagEntity, move: Move) {
         viewModelScope.launch {

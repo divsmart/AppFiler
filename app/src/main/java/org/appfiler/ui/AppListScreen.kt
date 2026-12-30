@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.BackHandler
 import android.content.ComponentName
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -27,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +48,9 @@ import org.appfiler.R
 import org.appfiler.data.AppKey
 import org.appfiler.data.ChipState
 import org.appfiler.data.Positions
+import org.appfiler.ui.reorder.DragHandle
+import org.appfiler.ui.reorder.rememberDragReorderState
+import org.appfiler.ui.reorder.reorderableItem
 
 /** Which screen is showing. Screens are switched by state, with no navigation library. */
 enum class Screen { LIST, TAGS }
@@ -69,6 +75,7 @@ fun AppFilerApp(viewModel: MainViewModel) {
                 onRename = viewModel::renameTag,
                 onDelete = viewModel::deleteTag,
                 onMove = viewModel::moveTag,
+                onDrop = viewModel::dropTag,
             )
         }
     }
@@ -95,12 +102,29 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         is Filter.Tag -> state.tagApps[filter.id].orEmpty()
     }
 
+    // In a tag view, outside multi-select, rows have drag handles. A drop is
+    // one move, checked against the order when the drag began.
+    val list = rememberLazyListState()
+    val dragTag = (filter as? Filter.Tag)?.id?.takeIf { selection == null }
+    val byKey = shown.associateBy { it.app.key }
+    val reorder = rememberDragReorderState(
+        list = list,
+        order = if (dragTag != null) shown.map { it.app.key } else emptyList(),
+        lazyKey = ::rowKey,
+        onDrop = { key, expected, to, done ->
+            if (dragTag != null) viewModel.dropApp(dragTag, key, expected, to, done) else done(false)
+        },
+    )
+    val rows = if (dragTag != null) reorder.order(shown.map { it.app.key }).mapNotNull(byKey::get) else shown
+
     // Back leaves multi-select before it leaves the app.
     BackHandler(enabled = selection != null) { viewModel.endSelection() }
 
     Scaffold(
         topBar = {
-            Column {
+            // One opaque header: the list scrolls under it, and without this
+            // the action and filter rows (transparent) would show the rows through.
+            Column(Modifier.background(TopAppBarDefaults.topAppBarColors().containerColor)) {
                 val selecting = selection
                 if (selecting == null) {
                     TopAppBar(
@@ -124,7 +148,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         },
         snackbarHost = { SnackbarHost(snackbars) },
     ) { padding ->
-        LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = padding) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = padding) {
             if (state.refreshFailed) {
                 item(key = "refresh-failed") { RefreshFailed(onRetry = viewModel::retry) }
             }
@@ -134,11 +158,11 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             if (filter is Filter.Tag && shown.isEmpty()) {
                 item(key = "empty-tag") { Note(stringResource(R.string.empty_tag)) }
             }
-            itemsIndexed(shown, key = { _, it -> "${it.app.key.packageName}/${it.app.key.activityName}" }) { index, item ->
+            itemsIndexed(rows, key = { _, it -> rowKey(it.app.key) }) { index, item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)
                 // In a tag view, the moves are TalkBack actions on the row (not while selecting).
                 val actions = if (filter is Filter.Tag && selection == null) {
-                    moveActions(Positions.available(index, shown.size)) { viewModel.moveApp(filter.id, item.app.key, it) }
+                    moveActions(Positions.available(index, rows.size)) { viewModel.moveApp(filter.id, item.app.key, it) }
                 } else {
                     emptyList()
                 }
@@ -149,6 +173,18 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                     selected = selection?.let { item.app.key in it },
                     onToggle = { viewModel.toggleSelected(item.app.key) },
                     actions = actions,
+                    modifier = if (dragTag != null) {
+                        Modifier.reorderableItem(this, reorder, item.app.key, MaterialTheme.colorScheme.surfaceContainerHigh)
+                    } else {
+                        Modifier
+                    },
+                    trailing = if (dragTag != null) {
+                        {
+                            DragHandle(reorder, item.app.key, stringResource(R.string.reorder_handle, item.app.label), actions)
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -176,6 +212,9 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         )
     }
 }
+
+/** A row's key in the LazyColumn. Keys must be saveable, so it's a string. */
+private fun rowKey(key: AppKey): Any = "${key.packageName}/${key.activityName}"
 
 @Composable
 private fun Note(text: String) {

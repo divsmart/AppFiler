@@ -661,7 +661,7 @@ The accessible path comes first, so it's never missing.
 - **On the phone:**
   - Drag apps within a tag, and drag tags, including past the edge of the screen in a long list. Undo a drag.
   - Each handle is a 48dp target.
-  - With TalkBack on, the handle is labelled, and the Move actions from step 11 still do the same job.
+  - The right-to-left, TalkBack and hidden-app checks for this step are in step 13.
 
 ### Step 13: Final checks on the release APK
 
@@ -689,6 +689,10 @@ No new code. Any fix this step turns up is its own commit, with its own diff for
      - in the tag sheet, the chips read "checked" and "not checked", and "Undo" can be reached in time after the sheet closes;
      - the filter row's chips read as tabs, selected or not;
      - on the Tags screen, each tag is read with its app count, and "Undo" can be reached in time after deleting a tag.
+   - **the checks moved here from step 12:**
+     - in a right-to-left language, the drag handles are on the other side and dragging works the same;
+     - with TalkBack, each handle reads "Reorder *name*", and the Move actions from step 11 still do the same job;
+     - in a tag view, disable `org.appfiler.testapp` (`adb shell pm disable-user`), drag other apps past its slot, then enable it again: it is back in its old place.
 
    The release-over-release check uses builds you sign by hand.
 

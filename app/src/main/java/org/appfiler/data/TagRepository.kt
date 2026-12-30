@@ -83,13 +83,18 @@ class TagRepository(private val db: AppFilerDatabase) {
     }
 
     /** Moves a tag in the list of tags, renumbering them all. */
-    fun moveTag(tagId: Long, move: Move): UndoAction = transaction {
-        val tags = dao.getTags()
-        val tag = requireNotNull(tags.firstOrNull { it.id == tagId }) { "No tag $tagId" }
-        val reordered = Positions.move(tags, tag, move)
-        dao.updateTags(reordered.mapIndexed { i, t -> t.copy(position = i) })
-        UndoAction.RestoreTagPositions(tags)
-    }
+    fun moveTag(tagId: Long, move: Move): UndoAction = reorderTags(tagId) { tags, tag -> Positions.move(tags, tag, move) }
+
+    /** Moves a tag to index [to] in the list of tags, as a drag drops it, renumbering them all. */
+    fun moveTagTo(tagId: Long, to: Int): UndoAction = reorderTags(tagId) { tags, tag -> Positions.moveTo(tags, tag, to) }
+
+    private fun reorderTags(tagId: Long, reorder: (List<TagEntity>, TagEntity) -> List<TagEntity>): UndoAction =
+        transaction {
+            val tags = dao.getTags()
+            val tag = requireNotNull(tags.firstOrNull { it.id == tagId }) { "No tag $tagId" }
+            dao.updateTags(reorder(tags, tag).mapIndexed { i, t -> t.copy(position = i) })
+            UndoAction.RestoreTagPositions(tags)
+        }
 
     /**
      * Moves an app within a tag among the apps for which [isVisible] is true,
@@ -97,13 +102,25 @@ class TagRepository(private val db: AppFilerDatabase) {
      * place relative to their neighbours.
      */
     fun moveApp(tagId: Long, app: AppKey, move: Move, isVisible: (AppKey) -> Boolean = { true }): UndoAction =
-        transaction {
-            val rows = dao.getAppsInTag(tagId)
-            val row = requireNotNull(rows.firstOrNull { it.key == app }) { "$app doesn't have tag $tagId" }
-            val reordered = Positions.move(rows, row, move) { isVisible(it.key) }
-            dao.updateAppTags(reordered.mapIndexed { i, r -> r.copy(position = i) })
-            UndoAction.RestoreAppPositions(rows)
-        }
+        reorderApps(tagId, app) { rows, row -> Positions.move(rows, row, move) { isVisible(it.key) } }
+
+    /**
+     * Moves an app to index [to] among the visible apps of a tag, as a drag
+     * drops it. Like [moveApp], hidden apps keep their place.
+     */
+    fun moveAppTo(tagId: Long, app: AppKey, to: Int, isVisible: (AppKey) -> Boolean = { true }): UndoAction =
+        reorderApps(tagId, app) { rows, row -> Positions.moveTo(rows, row, to) { isVisible(it.key) } }
+
+    private fun reorderApps(
+        tagId: Long,
+        app: AppKey,
+        reorder: (List<AppTagEntity>, AppTagEntity) -> List<AppTagEntity>,
+    ): UndoAction = transaction {
+        val rows = dao.getAppsInTag(tagId)
+        val row = requireNotNull(rows.firstOrNull { it.key == app }) { "$app doesn't have tag $tagId" }
+        dao.updateAppTags(reorder(rows, row).mapIndexed { i, r -> r.copy(position = i) })
+        UndoAction.RestoreAppPositions(rows)
+    }
 
     /** Every tag, in order. */
     fun tags(): List<TagEntity> = dao.getTags()

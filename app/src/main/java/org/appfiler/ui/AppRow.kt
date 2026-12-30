@@ -54,6 +54,10 @@ import org.appfiler.data.AppKey
  * and TalkBack reads it as checked or not checked.
  *
  * [actions] are TalkBack custom actions, such as the moves in a tag view.
+ *
+ * [trailing], such as a drag handle, sits at the end of the row, outside the
+ * part that's tapped, long-pressed and read as one item: its touches and its
+ * TalkBack label are its own.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -65,6 +69,7 @@ fun AppRow(
     selected: Boolean? = null,
     onToggle: () -> Unit = {},
     actions: List<CustomAccessibilityAction> = emptyList(),
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val label = item.app.label
     val description = if (item.tags.isEmpty()) {
@@ -90,36 +95,41 @@ fun AppRow(
                 onLongClick = onToggle,
             )
     }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .then(clicks)
-            .semantics(mergeDescendants = true) {
-                contentDescription = description
-                if (actions.isNotEmpty()) customActions = actions
-                if (selected != null) {
-                    role = Role.Checkbox
-                    toggleableState = ToggleableState(selected)
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 56.dp)
+                .then(clicks)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = description
+                    if (actions.isNotEmpty()) customActions = actions
+                    if (selected != null) {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(selected)
+                    }
+                }
+                .padding(start = 16.dp, end = if (trailing == null) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Not clickable itself: the whole row is. Its state is read from the row.
+            if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
+            AppIcon(item.app.key)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = label, style = MaterialTheme.typography.bodyLarge)
+                if (item.tags.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        item.tags.forEach { TagChip(it) }
+                    }
                 }
             }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        // Not clickable itself: the whole row is. Its state is read from the row.
-        if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
-        AppIcon(item.app.key)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = label, style = MaterialTheme.typography.bodyLarge)
-            if (item.tags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    item.tags.forEach { TagChip(it) }
-                }
-            }
+        }
+        if (trailing != null) {
+            Box(Modifier.padding(end = 4.dp)) { trailing() }
         }
     }
 }
