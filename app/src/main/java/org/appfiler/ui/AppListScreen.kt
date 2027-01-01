@@ -4,7 +4,6 @@ package org.appfiler.ui
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -70,11 +69,12 @@ fun AppFilerApp(viewModel: MainViewModel) {
     }
 
     // The widget asked for a tag's view, which is on the list.
-    val tagOpened by viewModel.tagOpened.collectAsStateWithLifecycle()
-    var tagOpenedShown by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(tagOpened) {
-        if (tagOpened > 0 && tagOpened != tagOpenedShown) screen = Screen.LIST
-        tagOpenedShown = tagOpened
+    val listWanted by viewModel.listWanted.collectAsStateWithLifecycle()
+    LaunchedEffect(listWanted) {
+        if (listWanted) {
+            screen = Screen.LIST
+            viewModel.onListShown()
+        }
     }
 
     when (screen) {

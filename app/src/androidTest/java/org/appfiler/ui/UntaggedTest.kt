@@ -174,7 +174,7 @@ class UntaggedTest {
         waitFor("the list of apps") { vm.state.value.loaded }
         instrumentation.waitForIdleSync()
         assertEquals(Filter.Tag(games), vm.filter.value)
-        assertEquals("the list is shown", 1, vm.tagOpened.value)
+        assertTrue("the list is to be shown", vm.listWanted.value)
         onMain { vm.openTag(games + 1) }
         onMain { vm.retry() }
         waitFor("All, for a tag that has gone") { vm.filter.value == Filter.All }

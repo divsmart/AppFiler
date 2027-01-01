@@ -403,9 +403,13 @@ class MainViewModel internal constructor(
         setFilter(resolveFilter(filter, _state.value.tags))
     }
 
-    private val _tagOpened = MutableStateFlow(0)
-    /** How many times [openTag] was called. Each one shows the list. */
-    val tagOpened: StateFlow<Int> = _tagOpened.asStateFlow()
+    private val _listWanted = MutableStateFlow(false)
+    /** [openTag] was called, and the list isn't shown yet. Once it is, call [onListShown]. */
+    val listWanted: StateFlow<Boolean> = _listWanted.asStateFlow()
+
+    fun onListShown() {
+        _listWanted.value = false
+    }
 
     /**
      * "See all" in a widget: shows that tag's view. The tags may not be loaded
@@ -414,7 +418,7 @@ class MainViewModel internal constructor(
     fun openTag(tagId: Long) {
         closeSheet()
         setFilter(Filter.Tag(tagId))
-        _tagOpened.update { it + 1 }
+        _listWanted.value = true
     }
 
     private fun savedFilter(): Filter = when {
