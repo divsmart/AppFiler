@@ -28,10 +28,13 @@ fun nameLines(name: String, width: Float, measure: (String) -> Float): NameLines
 /**
  * How many columns of apps fit in [width], in dp. Each is wide enough for an
  * ordinary long name, [nameWidth], even if that means one column fewer. At
- * least one, however narrow the widget is.
+ * least one, however narrow the widget is, and at most as many as there are
+ * layouts for Android 8 to 11 (res/layout/widget_columns_8.xml).
  */
 fun appColumns(width: Float, nameWidth: Float): Int =
-    (width / maxOf(nameWidth + 2 * NAME_MARGIN_DP, MIN_APP_COLUMN_DP)).toInt().coerceAtLeast(1)
+    (width / maxOf(nameWidth + 2 * NAME_MARGIN_DP, MIN_APP_COLUMN_DP)).toInt().coerceIn(1, MAX_APP_COLUMNS)
+
+const val MAX_APP_COLUMNS = 8
 
 /**
  * How wide the tag column is, in a widget [width] wide, in dp. Null if there's

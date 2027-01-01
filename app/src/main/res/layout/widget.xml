@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- A widget: its apps, or a message instead, beside its tags if it has several. -->
+<!-- A widget: its apps, or a message instead, beside its tags if it has several. WidgetViews sets the number
+     of columns. Before Android 12 it can't, and uses a widget_columns file, which is the same as this one otherwise. -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -12,23 +13,7 @@
     android:paddingVertical="6dp"
     tools:targetApi="31">
 
-    <!-- Empty: its padding makes the tag column as wide as WidgetShape says. -->
-    <FrameLayout
-        android:id="@+id/widget_tags_width"
-        android:layout_width="wrap_content"
-        android:layout_height="match_parent"
-        android:layout_alignParentStart="true" />
-
-    <!-- A grid of one column, not a list: a new list ignores being scrolled before its first drawing. -->
-    <GridView
-        android:id="@+id/widget_tags"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_alignStart="@id/widget_tags_width"
-        android:layout_alignEnd="@id/widget_tags_width"
-        android:numColumns="1"
-        android:scrollbarSize="2dp"
-        android:visibility="gone" />
+    <include layout="@layout/widget_part_tags" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -47,37 +32,6 @@
             android:stretchMode="columnWidth"
             android:verticalSpacing="4dp" />
 
-        <TextView
-            android:id="@+id/widget_message"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:padding="4dp"
-            android:textColor="@color/widget_text"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_more"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:minHeight="48dp"
-            android:paddingHorizontal="4dp"
-            android:textColor="@color/widget_action"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_wider"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:padding="4dp"
-            android:text="@string/widget_wider"
-            android:textColor="@color/widget_text"
-            android:textSize="12sp"
-            android:visibility="gone" />
+        <include layout="@layout/widget_part_lines" />
     </LinearLayout>
 </RelativeLayout>

@@ -45,6 +45,7 @@ class WidgetShapeTest {
         assertEquals("text twice as large", 2, appColumns(333f, 126f))
         assertEquals("small text: the icon decides", 5, appColumns(333f, 40f))
         assertEquals("one cell", 1, appColumns(60f, 70f))
+        assertEquals("a tablet: no more than there are layouts for", 8, appColumns(1200f, 70f))
     }
 
     @Test

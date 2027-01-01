@@ -41,6 +41,18 @@ class WidgetResourcesTest {
         assertEquals(expected(DarkColors), widgetColors("values-night/colors.xml"))
     }
 
+    @Test
+    fun `the layouts for older versions differ only in the number of columns`() {
+        fun lines(name: String) = File("src/main/res/layout/$name.xml").readText().substringAfter("<RelativeLayout").lines()
+        val columns = "android:numColumns"
+        val now = lines("widget").filterNot { columns in it || "android:columnWidth" in it }
+        for (n in 1..MAX_APP_COLUMNS) {
+            val old = lines("widget_columns_$n")
+            assertEquals("$n", listOf("$columns=\"$n\""), old.filter { columns in it }.map { it.trim() })
+            assertEquals("$n", now, old.filterNot { columns in it })
+        }
+    }
+
     private fun attributes(path: String): Map<String, String> {
         val all = root(path).attributes
         return (0 until all.length).associate { all.item(it).nodeName to all.item(it).nodeValue }

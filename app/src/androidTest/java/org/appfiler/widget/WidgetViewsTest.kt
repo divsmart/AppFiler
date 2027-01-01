@@ -5,6 +5,7 @@ package org.appfiler.widget
 import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.content.res.Configuration
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.GridView
 import android.widget.TextView
@@ -91,6 +92,34 @@ class WidgetViewsTest {
         assertEquals("read by TalkBack", some[0].label, grid.getChildAt(0).findViewById<View>(R.id.widget_app).contentDescription)
         assertFalse(widget.shows(R.id.widget_more))
         assertFalse(widget.shows(R.id.widget_message))
+    }
+
+    /**
+     * As on Android 8 to 11, which reject a whole update that sets the number
+     * of columns. So each number has a layout. The names are split for the
+     * same number, or they'd be cut.
+     */
+    @Test
+    fun beforeAndroid12TheLayoutItselfHasTheColumns() {
+        val old = WidgetViews(context, installed, setsColumns = false)
+        val content = WidgetContent.Apps(games, apps.take(3), 3)
+        val layouts = mutableSetOf<Int>()
+        for (width in 60..900 step 20) {
+            val shape = WidgetShape(context, width, severalTags = false)
+            val update = old.build(0, content, shape)
+            layouts += update.layoutId
+            val grid = emptyLayout(update.layoutId).findViewById<GridView>(R.id.widget_apps)
+            grid.layOut(width, 200)
+            assertEquals("$width dp", shape.columns, grid.numColumns)
+        }
+        assertEquals("one for each number", 8, layouts.size)
+    }
+
+    /** The layout before anything is set in it. */
+    private fun emptyLayout(layout: Int): View {
+        lateinit var view: View
+        instrumentation.runOnMainSync { view = LayoutInflater.from(context).inflate(layout, null) }
+        return view
     }
 
     @Test

@@ -21,7 +21,12 @@ import org.appfiler.data.TagEntity
 import org.appfiler.ui.drawIcon
 
 /** Turns a widget's content into the views that the home-screen app draws. */
-internal class WidgetViews(private val context: Context, private val installed: InstalledApps) {
+internal class WidgetViews(
+    private val context: Context,
+    private val installed: InstalledApps,
+    /** Android 12 and later let a widget set a grid's columns. Before that, they reject the whole update. */
+    private val setsColumns: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+) {
     private val iconPx = widgetIconPx(context.resources.displayMetrics.density)
 
     fun build(
@@ -30,7 +35,7 @@ internal class WidgetViews(private val context: Context, private val installed: 
         shape: WidgetShape,
         scroll: WidgetDrawer.Scroll = WidgetDrawer.Scroll.NOTHING,
     ): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.widget)
+        val views = RemoteViews(context.packageName, layout(shape.columns))
         // Every view is set every time: the home screen reuses the old ones.
         views.setViewVisibility(R.id.widget_apps, if (content is WidgetContent.Apps) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_message, if (content is WidgetContent.Apps) View.GONE else View.VISIBLE)
@@ -71,6 +76,19 @@ internal class WidgetViews(private val context: Context, private val installed: 
             views.setScrollPosition(R.id.widget_tags, content.tags.indexOf(content.tag))
         }
         return views
+    }
+
+    /** Where the number of columns can't be set, each has a layout. An unknown one is left to the grid, in either case. */
+    private fun layout(columns: Int): Int = if (setsColumns) R.layout.widget else when (columns) {
+        1 -> R.layout.widget_columns_1
+        2 -> R.layout.widget_columns_2
+        3 -> R.layout.widget_columns_3
+        4 -> R.layout.widget_columns_4
+        5 -> R.layout.widget_columns_5
+        6 -> R.layout.widget_columns_6
+        7 -> R.layout.widget_columns_7
+        8 -> R.layout.widget_columns_8
+        else -> R.layout.widget
     }
 
     /** The tag column. It's as wide as an empty view's padding, which every version of Android lets a widget change. */
@@ -117,7 +135,7 @@ internal class WidgetViews(private val context: Context, private val installed: 
     }
 
     private fun setApps(views: RemoteViews, widgetId: Int, content: WidgetContent.Apps, shape: WidgetShape) {
-        views.setInt(R.id.widget_apps, "setNumColumns", shape.columns)
+        if (setsColumns) views.setInt(R.id.widget_apps, "setNumColumns", shape.columns)
         views.setPendingIntentTemplate(R.id.widget_apps, openApp(widgetId))
         if (SENDS_ROWS) {
             val rows = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)

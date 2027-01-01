@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- widget.xml with a fixed number of columns, for Android 8 to 11 (WidgetViews). -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true"
+    android:paddingHorizontal="4dp"
+    android:paddingVertical="6dp"
+    tools:targetApi="31">
+
+    <include layout="@layout/widget_part_tags" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_toEndOf="@id/widget_tags_width"
+        android:orientation="vertical">
+
+        <GridView
+            android:id="@+id/widget_apps"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:numColumns="8"
+            android:scrollbarSize="2dp"
+            android:stretchMode="columnWidth"
+            android:verticalSpacing="4dp" />
+
+        <include layout="@layout/widget_part_lines" />
+    </LinearLayout>
+</RelativeLayout>
