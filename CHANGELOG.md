@@ -16,6 +16,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 - A short guide for your first tag: four cards that point at what to tap next. Skip it any time, and tap "?" to see it again.
 - Undo for tagging, moving and deleting, and for cancelling a selection of apps.
 - AppFiler's own look: neutral greys with a bright green accent, the same on every phone. Light or dark follows the system.
+- AppFiler's own icon: a green folder of apps.
 
 ### How your tags are kept
 - Updating, disabling or archiving an app keeps its tags.

@@ -135,6 +135,7 @@ Nothing in AppFiler should look as if it came from a different app. So its colou
 - **Tags** are that same darker, quiet green by default: `#29422A` in dark, and its light counterpart `#D8F0D8` in light. When tag colours arrive in milestone 3, a tag without a chosen colour keeps it. `#79FF79` is never offered as a tag colour: it stays reserved for buttons, hints and the beginner's guide, along with the small control details below.
 - **Checkboxes, the text cursor and a focused field's outline** are `#10240F` in light and `#79FF79` in dark. Other outlines and icons are grey.
 - **Errors** are red, the one other colour.
+- **The launcher icon** is a `#79FF79` folder with four apps cut out of it, on dark slate (`#2A2E35`). That slate is used only there: the app's own backgrounds stay neutral grey. The folder fits the 66dp safe zone, so no icon shape clips it, and the same drawing is the monochrome layer for themed icons.
 - **Contrast**, in both themes: at least 4.5:1 for text, and 3:1 for icons and for outlines that show a control or its state. A unit test checks the schemes.
 
 Every button and hint is one of the shared components in `ui/Controls.kt`, including the ones added later.
