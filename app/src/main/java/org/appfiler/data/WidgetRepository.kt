@@ -52,13 +52,14 @@ class WidgetRepository(private val db: AppFilerDatabase) {
     }
 
     /**
-     * Sets the tags of a widget, and keeps its other settings. Returns false,
-     * and writes nothing, if none of [tagIds] exists any more.
+     * Sets the tags of a widget, and its other settings with [change], which
+     * is given the present ones, or the defaults for a new widget. Returns
+     * false, and writes nothing, if none of [tagIds] exists any more.
      */
-    fun setTags(widgetId: Int, tagIds: Set<Long>): Boolean = transaction {
+    fun setTags(widgetId: Int, tagIds: Set<Long>, change: (WidgetEntity) -> WidgetEntity = { it }): Boolean = transaction {
         val existing = db.tagDao().getTags().map { it.id }.filter { it in tagIds }
         if (existing.isEmpty()) return@transaction false
-        dao.putWidget(dao.getWidget(widgetId) ?: WidgetEntity(widgetId))
+        dao.putWidget(change(dao.getWidget(widgetId) ?: WidgetEntity(widgetId)))
         dao.deleteTags(widgetId)
         dao.insertTags(existing.map { WidgetTagEntity(widgetId, it) })
         true

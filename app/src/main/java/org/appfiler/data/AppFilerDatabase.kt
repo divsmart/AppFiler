@@ -14,7 +14,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
 
 /**
- * Version 1 is milestone 2's, and frozen. Version 2 adds the widgets. Every
+ * Version 1 is milestone 2's, and frozen. Version 2 adds the widgets, and version 3
+ * their "Show tag name". Every
  * later change is a new version with a Migration and a test that existing tags
  * survive it. A migration may run from the widget, before anyone opens AppFiler.
  * fallbackToDestructiveMigration is never used, in any build type.
@@ -30,7 +31,7 @@ import java.io.File
         WidgetEntity::class,
         WidgetTagEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(TagSourceConverter::class, WidgetTextSizeConverter::class)
@@ -89,6 +90,18 @@ abstract class AppFilerDatabase : RoomDatabase() {
     companion object {
         private const val NAME = "appfiler.db"
         private const val MAX_CAUSES = 20
+
+        /**
+         * Adds "Show tag name". A widget placed before it looks the same
+         * afterwards, so there it's off. Its text was always drawn small,
+         * whatever was stored, since no setting changed it yet.
+         */
+        internal val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `widget` ADD COLUMN `show_tag_name` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE `widget` SET `text_size` = 'small'")
+            }
+        }
 
         /** Adds the widget tables, and touches nothing else. The SQL is Room's own, from app/schemas/…/2.json. */
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -171,7 +184,7 @@ abstract class AppFilerDatabase : RoomDatabase() {
             val factory = KeepDamagedFactory { database.reportedDamaged = true }
             database = Room.databaseBuilder(context.applicationContext, AppFilerDatabase::class.java, NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
             return database
         }

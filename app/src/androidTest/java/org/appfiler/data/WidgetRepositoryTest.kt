@@ -56,6 +56,18 @@ class WidgetRepositoryTest {
     }
 
     @Test
+    fun savingChangesOnlyThatWidgetAndKeepsTheTagItShows() {
+        widgets.setTags(1, setOf(games, work))
+        widgets.setTags(2, setOf(games, work))
+        widgets.selectTag(1, games)
+        val other = widgets.load(2)
+        assertTrue(widgets.setTags(1, setOf(games)) { it.copy(textSize = WidgetTextSize.LARGE, showNames = false, showTagName = false) })
+        assertEquals(WidgetEntity(1, games, WidgetTextSize.LARGE, showNames = false, showTagName = false), widgets.load(1)?.widget)
+        assertEquals(setOf(games), widgets.load(1)?.tagIds)
+        assertEquals(other, widgets.load(2))
+    }
+
+    @Test
     fun eachWidgetRemembersTheTagTappedInIt() {
         widgets.setTags(1, setOf(games, work))
         widgets.setTags(2, setOf(games, work))
@@ -104,7 +116,7 @@ class WidgetRepositoryTest {
 
     @Test
     fun anUnknownTextSizeIsAnError() {
-        db.openHelper.writableDatabase.execSQL("INSERT INTO widget VALUES (1, NULL, 'huge', 1)")
+        db.openHelper.writableDatabase.execSQL("INSERT INTO widget VALUES (1, NULL, 'huge', 1, 1)")
         assertThrows(IllegalArgumentException::class.java) { widgets.load(1) }
     }
 }

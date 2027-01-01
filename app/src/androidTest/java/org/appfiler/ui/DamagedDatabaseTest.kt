@@ -8,18 +8,20 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.widget.FrameLayout
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.appfiler.R
 import kotlinx.coroutines.runBlocking
+import org.appfiler.R
 import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.DamageNotice
 import org.appfiler.data.Move
 import org.appfiler.data.TagRepository
+import org.appfiler.data.WidgetEntity
 import org.appfiler.data.WidgetRepository
 import org.appfiler.tags.TagName
 import org.appfiler.tags.TagNameResult
@@ -125,11 +127,28 @@ class DamagedDatabaseTest {
         return file.readBytes()
     }
 
+    /**
+     * Up to Android 10, SQLite also copies the pages in the kept -wal into the
+     * kept file when it's closed, as it would on opening it. Nothing is lost:
+     * the -wal stays. Later versions see that the file was moved.
+     */
+    private fun asKept(damaged: ByteArray): ByteArray {
+        val wal = File(keptDatabase().path + "-wal")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || !wal.exists()) return damaged
+        val pages = ByteBuffer.wrap(wal.readBytes())
+        val size = if (pages.capacity() > 32) pages.getInt(8) else return damaged
+        val expected = damaged.copyOf()
+        for (frame in 32..pages.capacity() - 24 - size step 24 + size) {
+            pages.array().copyInto(expected, (pages.getInt(frame) - 1) * size, frame + 24, frame + 24 + size)
+        }
+        return expected
+    }
+
     private fun assertStartedAgain(vm: MainViewModel, damaged: ByteArray) {
         waitFor("the message") { vm.tagsLost.value == TagsLost.STARTED_AGAIN }
         waitFor("an empty list of tags") { vm.state.value.loaded && vm.state.value.tags.isEmpty() }
         assertTrue("the apps are listed", vm.state.value.apps.isNotEmpty())
-        assertArrayEquals("kept as it was", damaged, keptDatabase().readBytes())
+        assertArrayEquals("kept as it was", asKept(damaged), keptDatabase().readBytes())
         // The new database works, and it's the file.
         onMain { vm.createTag(valid("New")) }
         waitFor("the new tag") { vm.state.value.tags.map { it.name } == listOf("New") }
@@ -299,7 +318,7 @@ class DamagedDatabaseTest {
         val setup = setup()
         onMain { setup.load(WIDGET) }
         waitFor("the setup screen to say so") { setup.state.value == WidgetSetupState.Failed }
-        onMain { setup.save(WIDGET, setOf(1)) }
+        onMain { setup.save(WIDGET, setOf(1), WidgetEntity(WIDGET)) }
         Thread.sleep(300)
         assertEquals("not saved, and not \"no tags\"", WidgetSetupState.Failed, setup.state.value)
         assertArrayEquals("nothing written", damaged, file.readBytes())
@@ -315,7 +334,7 @@ class DamagedDatabaseTest {
         val tag = (setup.state.value as WidgetSetupState.Choose).tags.first().id
         damageInUse()
         val before = stored()
-        onMain { setup.save(WIDGET, setOf(tag)) }
+        onMain { setup.save(WIDGET, setOf(tag), WidgetEntity(WIDGET)) }
         waitFor("the setup screen to say so") { setup.state.value == WidgetSetupState.Failed }
         onMain { setup.load(WIDGET) }
         Thread.sleep(300)

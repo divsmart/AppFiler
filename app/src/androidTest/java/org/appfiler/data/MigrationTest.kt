@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * A real version 1 file, made from the exported schema 1.json, opened by
+ * Real files of older versions, made from the exported schemas, opened by
  * Room: every row survives. Room itself refuses to open a file whose tables
  * don't match after the migration. It uses a file of its own.
  */
@@ -31,8 +31,8 @@ class MigrationTest {
         context.deleteDatabase(name)
     }
 
-    private fun makeVersion1(fill: (SQLiteDatabase) -> Unit) {
-        val path = "org.appfiler.data.AppFilerDatabase/1.json"
+    private fun makeVersion(version: Int, fill: (SQLiteDatabase) -> Unit) {
+        val path = "org.appfiler.data.AppFilerDatabase/$version.json"
         val schema = JSONObject(instrumentation.context.assets.open(path).bufferedReader().readText()).getJSONObject("database")
         val file = context.getDatabasePath(name).apply { parentFile!!.mkdirs() }
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
@@ -49,21 +49,48 @@ class MigrationTest {
             val setup = schema.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
             fill(db)
-            db.version = 1
+            db.version = version
+        }
+    }
+
+    private fun open() = Room.databaseBuilder(context, AppFilerDatabase::class.java, name)
+        .addMigrations(AppFilerDatabase.MIGRATION_1_2, AppFilerDatabase.MIGRATION_2_3)
+        .build()
+
+    @Test
+    fun version2KeepsItsWidgetsAndHowTheyLook() {
+        makeVersion(2) { db ->
+            db.execSQL("INSERT INTO tag VALUES (1, 'Games', 'games', 0), (2, 'Work', 'work', 1)")
+            db.execSQL("INSERT INTO app_tag VALUES ('org.a', 'org.a.Main', 1, 0, 'user')")
+            db.execSQL("INSERT INTO widget VALUES (26, 2, 'medium', 1), (27, NULL, 'medium', 1)")
+            db.execSQL("INSERT INTO widget_tag VALUES (26, 1), (26, 2), (27, 1)")
+        }
+        val db = open()
+        try {
+            val widgets = WidgetRepository(db)
+            // Small, as they were drawn, and without the name that is new.
+            assertEquals(WidgetEntity(26, 2, WidgetTextSize.SMALL, showNames = true, showTagName = false), widgets.load(26)?.widget)
+            assertEquals(WidgetEntity(27, null, WidgetTextSize.SMALL, showNames = true, showTagName = false), widgets.load(27)?.widget)
+            assertEquals(setOf(1L, 2L), widgets.load(26)?.tagIds)
+            assertEquals(setOf(1L), widgets.load(27)?.tagIds)
+            assertEquals(listOf("Games", "Work"), db.tagDao().getTags().map { it.name })
+            assertEquals(1, db.tagDao().getAllAppTags().size)
+            widgets.setTags(28, setOf(1))
+            assertEquals("a new one shows its tag's name", WidgetEntity(28, null, WidgetTextSize.SMALL, true, true), widgets.load(28)?.widget)
+        } finally {
+            db.close()
         }
     }
 
     @Test
     fun version1KeepsEveryRowAndGetsWidgets() {
-        makeVersion1 { db ->
+        makeVersion(1) { db ->
             db.execSQL("INSERT INTO tag VALUES (3, 'Games', 'games', 1), (5, 'Église', 'église', 0)")
             db.execSQL("INSERT INTO app_tag VALUES ('org.a', 'org.a.Main', 3, 4, 'user'), ('org.b', 'org.b.Main', 3, 2, 'rule')")
             db.execSQL("INSERT INTO app_tag_removed VALUES ('org.a', 'org.a.Main', 5)")
             db.execSQL("INSERT INTO app_on_other_storage VALUES ('org.b')")
         }
-        val db = Room.databaseBuilder(context, AppFilerDatabase::class.java, name)
-            .addMigrations(AppFilerDatabase.MIGRATION_1_2)
-            .build()
+        val db = open()
         try {
             val dao = db.tagDao()
             assertEquals(listOf(TagEntity(5, "Église", "église", 0), TagEntity(3, "Games", "games", 1)), dao.getTags())

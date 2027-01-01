@@ -66,6 +66,10 @@ class AppFilerWidget : AppWidgetProvider() {
 
         /** Whether [widgetId] is one of AppFiler's own placed widgets. */
         fun isPlaced(context: Context, widgetId: Int): Boolean =
-            widgetId in AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, AppFilerWidget::class.java))
+            widgetId in placed(context)
+
+        /** The numbers of AppFiler's widgets on the home screen. */
+        fun placed(context: Context): IntArray =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, AppFilerWidget::class.java))
     }
 }

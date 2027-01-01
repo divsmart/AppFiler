@@ -8,9 +8,11 @@ import android.app.Instrumentation
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabaseCorruptException
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.Gravity
@@ -18,6 +20,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.TextView
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.appfiler.MainActivity
@@ -28,6 +31,8 @@ import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.TagEntity
 import org.appfiler.data.TagRepository
 import org.appfiler.data.WidgetRepository
+import org.appfiler.data.WidgetTextSize
+import org.appfiler.ui.MainViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,11 +65,21 @@ class PlacedWidgetTest {
         db.clearAllTables()
         games = db.tagDao().insertTag(TagEntity(name = "Games", nameKey = "games", position = 0))
         widgetId = host.allocateAppWidgetId()
-        instrumentation.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
-        try {
-            assertTrue(manager.bindAppWidgetIdIfAllowed(widgetId, ComponentName(app, AppFilerWidget::class.java)))
-        } finally {
-            instrumentation.uiAutomation.dropShellPermissionIdentity()
+        val provider = ComponentName(app, AppFilerWidget::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            instrumentation.uiAutomation.adoptShellPermissionIdentity("android.permission.BIND_APPWIDGET")
+            try {
+                assertTrue(manager.bindAppWidgetIdIfAllowed(widgetId, provider))
+            } finally {
+                instrumentation.uiAutomation.dropShellPermissionIdentity()
+            }
+        } else {
+            shell("appwidget grantbind --package ${app.packageName} --user 0")
+            try {
+                assertTrue(manager.bindAppWidgetIdIfAllowed(widgetId, provider))
+            } finally {
+                shell("appwidget revokebind --package ${app.packageName} --user 0")
+            }
         }
     }
 
@@ -88,14 +103,13 @@ class PlacedWidgetTest {
         }
     }
 
-    private fun onTop(text: String) = shell("dumpsys activity activities").lines().any { "topResumedActivity" in it && text in it }
+    private fun onTop(text: String) = shell("dumpsys activity activities").lines().any { ("topResumedActivity" in it || "mResumedActivity" in it) && text in it }
 
     private fun windows() = shell("dumpsys activity activities").lines()
         .count { "* Hist" in it && "${app.packageName}/${MainActivity::class.java.name}" in it }
 
     @Test
     fun tappingAnAppOpensItAndNotAppFiler() {
-        assumeTrue(WidgetViews.SENDS_ROWS)
         val testApp = (InstalledApps(app).query() as QueryResult.Ok).apps.firstOrNull { it.key.packageName == TEST_APP }
         assumeNotNull(testApp)
         TagRepository(db).addTag(listOf(testApp!!.key), games)
@@ -138,6 +152,8 @@ class PlacedWidgetTest {
 
     /** The widget as a home screen shows it, kept up to date by Android. It's in a real window, or nothing would scroll. */
     private fun show(): AppWidgetHostView {
+        // As on a phone that's been touched: otherwise setSelection only selects, and scrolls no further than it must.
+        instrumentation.setInTouchMode(true)
         val activity = window ?: instrumentation.startActivitySync(MainActivity.open(app)).also { window = it }
         lateinit var view: AppWidgetHostView
         instrumentation.runOnMainSync {
@@ -180,7 +196,6 @@ class PlacedWidgetTest {
 
     @Test
     fun tappingATagShowsItsAppsFromTheTopAndLeavesTheColumn() {
-        assumeTrue(WidgetViews.SENDS_ROWS)
         val ids = manyTags()
         val view = show()
         waitFor("the widget") { view.laidOut { selected() } == listOf("Games, selected") }
@@ -209,11 +224,12 @@ class PlacedWidgetTest {
 
     @Test
     fun whenTheSelectedTagIsDeletedTheNextOneStartsAtItsTop() {
-        assumeTrue(WidgetViews.SENDS_ROWS)
         val ids = manyTags()
         assertTrue(widgets.selectTag(widgetId, ids[5]))
         WidgetDrawer.draw(app, intArrayOf(widgetId), WidgetDrawer.Scroll.TAGS_TO_SHOWN)
         val view = show()
+        // Android 8 to 12 ignore the scrolling in a new view, which is accepted.
+        if (!WidgetViews.SENDS_ROWS) view.laidOut { tags().setSelection(5) }
         waitFor("the widget") { view.laidOut { selected() } == listOf("Tag 5, selected") }
         view.laidOut { apps().setSelection(30) }
         assertTrue(view.laidOut { apps().firstVisiblePosition } > 0)
@@ -260,7 +276,6 @@ class PlacedWidgetTest {
 
     @Test
     fun aTappedTagOfADamagedDatabaseSaysOpenAppFiler() {
-        assumeTrue(WidgetViews.SENDS_ROWS)
         manyTags()
         val view = show()
         waitFor("the widget") { view.laidOut { selected() } == listOf("Games, selected") }
@@ -307,6 +322,52 @@ class PlacedWidgetTest {
             instrumentation.runOnMainSync { setup.finish() }
             instrumentation.removeMonitor(monitor)
         }
+    }
+
+    /** As the launcher's edit button and the Widgets screen do: a placed widget, changed and drawn again. */
+    @Test
+    fun aPlacedWidgetIsChangedAndTheChangeIsKept() {
+        val work = db.tagDao().insertTag(TagEntity(name = "Work", nameKey = "work", position = 1))
+        assertTrue(widgets.setTags(widgetId, setOf(games)))
+        WidgetDrawer.draw(app, intArrayOf(widgetId))
+        val view = show()
+        waitFor("the name on top") { view.laidOut { findViewById<View>(R.id.widget_title)?.visibility } == View.VISIBLE }
+
+        lateinit var setup: WidgetSetupViewModel
+        instrumentation.runOnMainSync { setup = WidgetSetupViewModel(app).apply { load(widgetId) } }
+        waitFor("its settings") { setup.state.value is WidgetSetupState.Choose }
+        val now = setup.state.value as WidgetSetupState.Choose
+        assertTrue("it's being changed, not added", now.isSetUp)
+        assertEquals(setOf(games), now.current)
+        val changed = now.settings.copy(textSize = WidgetTextSize.LARGE, showNames = false, showTagName = false)
+        instrumentation.runOnMainSync { setup.save(widgetId, setOf(work), changed) }
+        waitFor("the save") { setup.state.value == WidgetSetupState.Saved }
+        waitFor("the widget without a name") { view.laidOut { findViewById<View>(R.id.widget_title).visibility } == View.GONE }
+        assertEquals("No apps in Work", view.laidOut { findViewById<TextView>(R.id.widget_message).text.toString() })
+
+        // As after Android stopped AppFiler: read from the file again.
+        AppFilerDatabase.closeForTest()
+        assertEquals(changed, widgets.load(widgetId)?.widget)
+        assertEquals(setOf(work), widgets.load(widgetId)?.tagIds)
+    }
+
+    @Test
+    fun theWidgetsScreenListsItByItsTags() {
+        val work = db.tagDao().insertTag(TagEntity(name = "Work", nameKey = "work", position = 1))
+        lateinit var vm: MainViewModel
+        instrumentation.runOnMainSync { vm = MainViewModel(app, SavedStateHandle()).apply { loadWidgets() } }
+        fun mine() = vm.widgets.value?.firstOrNull { it.id == widgetId }?.tags
+        waitFor("a widget without tags") { mine() == emptyList<String>() }
+        widgets.setTags(widgetId, setOf(work, games))
+        instrumentation.runOnMainSync { vm.loadWidgets() }
+        waitFor("its tags, in order") { mine() == listOf("Games", "Work") }
+    }
+
+    @Test
+    fun theHomeScreenIsToldThatItCanBeChanged() {
+        assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+        val features = manager.getAppWidgetInfo(widgetId).widgetFeatures
+        assertTrue(features and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0)
     }
 
     private companion object {

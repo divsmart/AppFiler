@@ -2,13 +2,10 @@
 
 package org.appfiler.ui
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,8 +25,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.appfiler.R
@@ -48,11 +49,12 @@ import org.appfiler.data.Positions
 import org.appfiler.ui.reorder.DragHandle
 import org.appfiler.ui.reorder.rememberDragReorderState
 import org.appfiler.ui.reorder.reorderableItem
+import org.appfiler.widget.WidgetSetupActivity
 
 /** Which screen is showing. Screens are switched by state, with no navigation library. */
-enum class Screen { LIST, TAGS }
+enum class Screen { LIST, TAGS, WIDGETS }
 
-/** The whole app: the list or the Tags screen, sharing one snackbar host for undo. */
+/** The whole app: the list, the Tags screen or the Widgets screen, sharing one snackbar host for undo. */
 @Composable
 fun AppFilerApp(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -85,11 +87,28 @@ fun AppFilerApp(viewModel: MainViewModel) {
                 state = state,
                 snackbars = snackbars,
                 onBack = { screen = Screen.LIST },
+                onOpenWidgets = { screen = Screen.WIDGETS },
                 onCreate = viewModel::createTag,
                 onRename = viewModel::renameTag,
                 onDelete = viewModel::deleteTag,
                 onMove = viewModel::moveTag,
                 onDrop = viewModel::dropTag,
+            )
+        }
+        Screen.WIDGETS -> {
+            val context = LocalContext.current
+            val widgets by viewModel.widgets.collectAsStateWithLifecycle()
+            BackHandler { screen = Screen.TAGS }
+            // Each time it's shown, so also after one was changed, or removed from the home screen.
+            LifecycleResumeEffect(viewModel) {
+                viewModel.loadWidgets()
+                onPauseOrDispose { }
+            }
+            WidgetsScreen(
+                widgets,
+                snackbars,
+                onBack = { screen = Screen.TAGS },
+                onChange = { context.startActivity(WidgetSetupActivity.change(context, it)) },
             )
         }
     }

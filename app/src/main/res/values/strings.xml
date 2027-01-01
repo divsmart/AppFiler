@@ -157,10 +157,21 @@
         <item quantity="other">Moved %1$s to position %2$d and changed %3$d tags</item>
     </plurals>
 
+    <!-- The Widgets screen: the widgets on the home screen, each by its tags. -->
+    <string name="widgets_button">Widgets</string>
+    <string name="widgets_title">Widgets</string>
+    <!-- Under a widget's tags. A tap on it opens the widget's settings. -->
+    <string name="widgets_change">Tap to change</string>
+    <!-- Instead of its tags, if it has none. -->
+    <string name="widgets_no_tags">No tags chosen</string>
+    <string name="widgets_how_to_add">To add a widget, long-press your home screen, choose Widgets, then AppFiler.</string>
+
     <!-- The widget. -->
     <string name="widget_loading">Loading…</string>
     <!-- Instead of apps, in a widget without a tag. A tap opens its settings. -->
     <string name="widget_choose_tag">Choose tags for this widget</string>
+    <!-- Read by TalkBack for the tag's name on top of a widget with one tag. A tap opens that tag in AppFiler. -->
+    <string name="widget_open_tag">Open %1$s in AppFiler</string>
     <!-- Read by TalkBack for the tag whose apps show: "Games, selected". -->
     <string name="widget_tag_selected">%1$s, selected</string>
     <!-- Under the apps, in a widget with several tags that is too narrow for the tag column. -->
@@ -176,6 +187,15 @@
     </plurals>
 
     <!-- The widget's setup screen. -->
+    <!-- The title instead, for a widget already on the home screen. -->
+    <string name="widget_setup_change_title">Change widget</string>
+    <string name="widget_setup_text_size">Text size</string>
+    <string name="widget_text_small">Small</string>
+    <string name="widget_text_medium">Medium</string>
+    <string name="widget_text_large">Large</string>
+    <string name="widget_setup_show_names">Show app names</string>
+    <!-- Only for a widget with one tag: its name on top. -->
+    <string name="widget_setup_show_tag_name">Show tag name</string>
     <string name="widget_setup_title">Choose tags</string>
     <!-- Once two tags are ticked. Squares: the home screen's own grid. -->
     <string name="widget_setup_size">To fit the tag names, this widget needs to be at least two or three squares wide. A widget with one tag can be smaller.</string>

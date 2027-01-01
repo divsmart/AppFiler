@@ -12,6 +12,7 @@ import org.appfiler.apps.LaunchableApp
 import org.appfiler.apps.InstalledApps
 import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.TagEntity
+import org.appfiler.data.WidgetEntity
 import org.appfiler.data.WidgetRepository
 
 /**
@@ -44,8 +45,9 @@ class WidgetService : RemoteViewsService() {
             null
         }
 
-        protected fun measure(severalTags: Boolean) {
-            orNull("get its size") { WidgetDrawer.shape(this@WidgetService, widgetId, severalTags) }?.let { shape = it }
+        protected fun measure(severalTags: Boolean, widget: WidgetEntity?) {
+            if (widget == null) return
+            orNull("get its size") { WidgetDrawer.shape(this@WidgetService, widgetId, severalTags, widget) }?.let { shape = it }
         }
 
         protected fun load() = WidgetRepository(AppFilerDatabase.get(this@WidgetService)).load(widgetId)
@@ -66,8 +68,9 @@ class WidgetService : RemoteViewsService() {
         /** The last good rows stay if this fails. */
         override fun onDataSetChanged() {
             val drawn = WidgetDrawer.lastDrawn(widgetId)
-            var tags = drawn?.tags
-            val read = rowsFor(tagId, drawn) {
+            var tags = drawn?.content?.tags
+            var widget = drawn?.widget
+            val read = rowsFor(tagId, drawn?.content) {
                 orNull("read its apps") {
                     val apps = presentApps(installed.query(), installed.ownPackage) ?: return@orNull null
                     val data = load() ?: return@orNull null
@@ -77,11 +80,12 @@ class WidgetService : RemoteViewsService() {
                         WidgetDrawer.iconLimit(this@WidgetService),
                     )
                     tags = data.widgetTags
+                    widget = data.widget
                     content
                 }
             }
             if (read != null) rows = read
-            measure(severalTags = tags.orEmpty().size > 1)
+            measure(severalTags = tags.orEmpty().size > 1, widget)
         }
 
         override fun getCount(): Int = rows?.size ?: 1
@@ -101,16 +105,18 @@ class WidgetService : RemoteViewsService() {
 
         override fun onDataSetChanged() {
             val drawn = WidgetDrawer.lastDrawn(widgetId)
+            var widget = drawn?.widget
             if (drawn != null) {
-                rows = drawn.tags
-                shown = drawn.tag
+                rows = drawn.content.tags
+                shown = drawn.content.tag
             } else {
                 orNull("read its tags") { load() }?.let {
                     rows = it.widgetTags
                     shown = it.shownTag
+                    widget = it.widget
                 }
             }
-            measure(severalTags = rows.size > 1)
+            measure(severalTags = rows.size > 1, widget)
         }
 
         override fun getCount(): Int = rows.size

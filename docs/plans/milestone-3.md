@@ -1,10 +1,10 @@
 # Milestone 3 plan: widgets and tag colours
 
-Status: **approved on 2027-01-01**, revision 5, with the points of a second review taken in during step 2. The maintainer accepted every recommended answer in §1, with additions (questions 1, 12 and 13), and asked for the "Untagged" filter. The widget test is complete, and its results are in §2.
+Status: **approved on 2027-01-01**, revision 6. Revision 5 took in the points of a second review, during step 2. Revision 6, before step 4, adds "Show tag name", makes Small the default text size, puts the first alpha after pull request 1, and takes in reviews of steps 2 and 3. The maintainer accepted every recommended answer in §1, with additions (questions 1, 12 and 13), and asked for the "Untagged" filter. The widget test is complete, and its results are in §2.
 
 Milestone 3, from DESIGN.md "Build order": *One widget type with optional tag tabs, opening apps in the order set in AppFiler. An optional colour for each tag.*
 
-It's two pull requests: the "Untagged" filter and widgets (steps 1 to 7), then tag colours (steps 8 to 10). Work goes one step at a time, and each step stops for review.
+It's two pull requests: the "Untagged" filter and widgets (steps 1 to 7), then tag colours (steps 8 to 10). **The first alpha comes after the first one.** Tag colours follow in the next version. Work goes one step at a time, and each step stops for review.
 
 Out of scope: the inbox (milestone 4), rules (5), export (6), launch counts and pinned shortcuts (7).
 
@@ -66,7 +66,7 @@ Read in Android's source (Android 16, and 10 for the memory limit), not run:
 
 ### Choosing its tags
 
-- Adding the widget from the launcher opens AppFiler's setup screen: every tag with a checkbox, in AppFiler's order, then the text size (Small, Medium, Large) and "Show app names". The button at the bottom reads "Add widget", and is enabled once a tag is ticked.
+- Adding the widget from the launcher opens AppFiler's setup screen: every tag with a checkbox, in AppFiler's order, then the text size (Small, Medium, Large; Small is the default), "Show app names" and, with one tag only, "Show tag name". The button at the bottom reads "Add widget", and is enabled once a tag is ticked.
 - **One line says who sees it:** "Your home screen app can see the tags and apps in this widget."
 - **Back cancels**, and the launcher then removes the widget.
 - **No tags yet:** the screen says so, and its button opens AppFiler instead. No empty widget is left behind.
@@ -83,9 +83,9 @@ The same screen, with "Save" instead of "Add widget". Three ways in:
 
 ### Layout and sizes
 
-- **One tag:** the grid alone, with no title, so a small widget holds as many apps as possible.
+- **One tag:** the grid, with the tag's name on top. Tapping the name opens that tag in AppFiler. "Show tag name" is on by default, and turning it off leaves the grid alone, so a small widget holds more apps. The setting doesn't appear with several tags, since the column shows the names. (Added by the maintainer after step 3.)
 - **Several:** the tag column at the start edge and the grid beside it. Each scrolls by itself.
-- **Tapping a tag** shows its apps and is remembered for that widget. The column stays where it is, and the new grid starts at the top. The selected tag has a filled background and bold text, so it doesn't depend on colour.
+- **Tapping a tag** shows its apps and is remembered for that widget, also when it showed already for being the first. The column stays where it is, and the new grid starts at the top. So does the grid when the widget falls back to another tag. The selected tag has a filled background and bold text, so it doesn't depend on colour.
 - **Default size** 4 × 3 cells. It can be resized both ways, down to one cell wide and two high. AppFiler works out the number of icon columns, and whether the tag column fits, again when Android says the size has changed.
 - **The tag column is at least 84dp wide,** and wider with larger text if "Favorites" needs it, up to 45% of the widget. Measured in Roboto, Android's usual font, "Favorites" in bold takes 50, 58 and 67dp at the widget's three text sizes (12, 14 and 16sp), and the margins take 14dp. So it fits on one line at all three, at the normal font size. From 280dp wide, the column takes 30% instead.
 - **A longer name wraps** onto a second line, then ends with "…".
@@ -95,7 +95,7 @@ The same screen, with "Save" instead of "Add widget". Three ways in:
 - **After a restart or a force stop,** the column scrolls to the selected tag, so it's in sight. The column is a grid with one column, because a new list ignores being scrolled before it's first drawn. Tested in step 3 with a new view; the restart itself is for the phone test. On Android 8 to 12 it starts at the top instead, which is accepted: a list that is still empty there ignores the request.
 - **Icons** are drawn at 48dp.
 - **Names break only at a space,** over two lines at most, for apps and for tags. A word that's too long stays on one line and ends with "…". AppFiler splits the name itself, into two texts of one line each, because Android would break a word in the middle. (Added after the phone test of step 2.)
-- **The columns of apps** are wide enough for an ordinary long name like "Accrescent" at the system's text size, even if that means one column fewer. So AppFiler sets their number, from the width that Android gives for the phone held upright.
+- **The columns of apps** are wide enough for an ordinary long name like "Accrescent" at the system's text size, even if that means one column fewer. So AppFiler sets their number, at most eight, from the width that Android gives for the phone held upright. Android 8 to 11 don't let a widget set it, so there each number has its own layout.
 - **Every app is equally high,** with room for two lines of text. A grid in a widget takes a row's height from its last app alone, so a longer name elsewhere would touch the icon below.
 - **How many apps fit** is worked out at every redraw, from the display as it is then: half of Android's memory limit (6 bytes × its width × its height, in pixels), divided by the size of one icon at the current density. That's about 100 on the Pixel 8a, so your tag of 74 apps fits. A larger "Display size" setting makes icons bigger, so fewer fit. Half, because Android works its own limit out only once, when the phone starts, so after a change of resolution, or on a folding phone, it can be lower than the current display suggests. If an update is refused all the same, AppFiler tries again with half as many.
 - **When a tag has more,** the first ones in the tag's order show, and a line under the grid, always in sight, says "100 of 140 apps. See all". Tapping it opens that tag in AppFiler.
@@ -168,6 +168,7 @@ A newly installed app has no tag, so nothing is missing for it.
 
 - **Undo of a deleted tag** brings it back in every widget that had it, and selects it again where it was selected.
 - **A damaged database** can be found by a redraw, by the setup screen or by a tap on a tag. None of them crashes, writes to the file, or says that there are no tags. (If a `-wal` file was left over, SQLite itself may write it into the database as the opening fails, as in milestone 2.) A redraw keeps what the widget shows, or says "Open AppFiler" as above. The setup screen says that the tags couldn't be read, with a button that opens AppFiler, and a tap on a tag says "Open AppFiler" in the widget. AppFiler deals with the damage when it next opens, also when only the widget's own tables are damaged (DESIGN.md, "A damaged database is kept"). Its new database knows no widgets, so each then shows "Choose tags for this widget".
+- **If only the widget's tables are damaged** and every tag can still be read, AppFiler copies the tags into the new database, so only the widgets' settings are lost. That means everything the list needs: the tags, their apps, the tags removed by hand, and the apps on other storage. If any of it can't be read, AppFiler starts again without tags, as now. The damaged file is set aside in both cases. (Step 5. Until then, this case loses the tags too, in the file that's kept.)
 
 ## 6. How people find the widget
 
@@ -199,7 +200,7 @@ Each colour has a fill with its text, for chips and the selected tab, and a stro
 
 ## 8. The database
 
-Version 1 is frozen, so each pull request adds a version, with its migration.
+Version 1 is frozen. Each later change is a new version, with its migration.
 
 **Version 2, widgets (step 2):**
 
@@ -217,12 +218,14 @@ widget_tag                                 -- a widget shows a tag
   INDEX (tag_id)
 ```
 
-**Version 3, colours (step 8):** `tag` gains `color TEXT`, empty for the default. It holds the key, not the value, so a shade can be adjusted later. A key AppFiler doesn't know shows as the default.
+**Version 3, "Show tag name" (step 4):** `widget` gains `show_tag_name INTEGER NOT NULL`. Widgets placed before it look the same afterwards: it's off for them, and their text size becomes `small`, which is how they were drawn. New widgets start with it on.
+
+**Version 4, colours (step 8):** `tag` gains `color TEXT`, empty for the default. It holds the key, not the value, so a shade can be adjusted later. A key AppFiler doesn't know shows as the default.
 
 - **Why not a preferences file:** after a damaged database, tag numbers start again. Numbers kept elsewhere would then point at the wrong tags.
 - **Undo of a tag delete** also keeps the tag's `widget_tag` rows. It puts back only those whose widget still exists, or it would fail.
 - **Removed widgets:** their rows go when Android reports the removal. Android can miss that, so AppFiler also compares with the placed widgets each time it opens.
-- **The migration may run from the widget**, not the app: after an update, Android redraws widgets before anyone opens AppFiler. Both migrations only add, and are quick.
+- **The migration may run from the widget**, not the app: after an update, Android redraws widgets before anyone opens AppFiler. All three are quick. They only add, except that version 3 sets the text size of placed widgets.
 - **Migration tests without `room-testing`**, which would be a new library: an instrumented test builds a real version 1 file from the SQL in `1.json`, fills it, opens it through Room and compares every row. Room itself refuses to open a database whose tables don't match.
 
 **No new library.** `RemoteViews`, `AppWidgetManager` and `RemoteViewsService` are part of Android.
@@ -261,13 +264,14 @@ Estimated at 4,800 to 5,800 changed lines, with tests, this plan and Room's gene
 - *On the phone:* a widget with five tags beside one with a single tag. Tap through the tags, scroll both sides, resize to two cells wide: "Favorites" is whole, and a longer name has two lines. Then one cell wide, and back. Swipe sideways over each list: the home screen still turns its page. Switch between light and dark. Restart the phone: each widget is on the tag you left, and that tag is in sight, even the last of a long column.
 
 **Step 4: changing a widget**
-- Text size, app names on or off, the launcher's edit button, the Widgets screen with "change" only.
-- *Tests:* saving changes only that widget; the settings survive closing the process.
-- *On the phone:* change one of two widgets from the launcher, then from AppFiler. Try all three text sizes, with and without names.
+- Text size, app names on or off, the tag's name on or off, the launcher's edit button, the Widgets screen with "change" only. Until step 6 that screen says how to add a widget from the home screen. Version 3 of the database.
+- *Tests:* saving changes only that widget; the settings survive closing the process; the migration keeps every row and the look of placed widgets; the tag's name shows only with one tag.
+- *On the Android 8 emulator,* before the phone test, once the maintainer has accepted its licence (answer 9): the phone tests of the database and the widget, where the home screen gets its rows from the service.
+- *On the phone:* after the update, the placed widgets look the same. Tap a tag's name on top of a widget. Change one of two widgets from the launcher, then from AppFiler. Try all three text sizes, with and without names.
 
 **Step 5: staying current**
-- Redraws after changes (§4), empty and deleted tags (§5), Undo, clean-up of removed widgets, the damaged database.
-- *Tests:* deleting a tag and undoing it, with the widget still there and removed meanwhile; a failed query or damaged database changes nothing; one redraw for a burst of changes.
+- Redraws after changes (§4), empty and deleted tags (§5), Undo, clean-up of removed widgets, the damaged database, including keeping the tags when only the widget's tables are damaged.
+- *Tests:* deleting a tag and undoing it, with the widget still there and removed meanwhile; a failed query or damaged database changes nothing; with only the widget's tables damaged, every tag is still there and the file is set aside (this replaces what `onlyTheWidgetsTablesAreDamagedAtOpening` expects), and with a tag's table damaged too, AppFiler starts again as now; one redraw for a burst of changes.
 - *On the phone:* reorder, tag and untag apps, and see the widget follow. Delete its tag, then Undo. Uninstall the test app with AppFiler closed: its icon stays, tapping it says so, and it goes.
 
 **Step 6: finding the widget**
@@ -278,13 +282,14 @@ Estimated at 4,800 to 5,800 changed lines, with tests, this plan and Room's gene
 **Step 7: final checks for widgets**
 - No new feature. Largest font and display size, right-to-left, restart, AppFiler's own update, two copies, Android 8 in the emulator, once you've accepted its licence (answer 9), including reordered and removed apps, rows asked for by a new process, and a damaged database; then the release checks of milestone 2's step 13: merged manifest, permissions, libraries, and network code.
 - *On the phone:* a full pass on the release build, which you sign.
+- Once the pull request is merged, the first alpha is released from main.
 
 ### Pull request 2: tag colours (about 1,800 lines)
 
-Starts from main, once the first is merged.
+Starts from main, once the first is merged. It's for the version after the first alpha.
 
 **Step 8: choosing a colour**
-- Version 3 and its migration, the seven colours, "Colour" in a tag's menu, the dot on the Tags screen.
+- Version 4 and its migration, the seven colours, "Colour" in a tag's menu, the dot on the Tags screen.
 - *Tests:* the migration keeps tags and widgets; every contrast; an unknown key; no colour is `#79FF79`.
 - *On the phone:* give each colour to a tag and compare them in light and dark. Nothing else has changed colour.
 
@@ -294,7 +299,7 @@ Starts from main, once the first is merged.
 - *On the phone:* change a colour and see it in the list and the widget. Check selected chips, a selected row, and a tag without a colour.
 
 **Step 10: final checks for colours**
-- As step 7, for what changed. Milestone 3 is then done, and with it the first alpha's features.
+- As step 7, for what changed. Milestone 3 is then done.
 - *On the phone:* one pass of the whole app and the widget, in light and dark.
 
 ## 11. Against the hard constraints
@@ -308,7 +313,7 @@ Starts from main, once the first is merged.
 | No cloud backup | The new tables are in the same excluded database. |
 | No data leaves the app | The home-screen app receives what a widget shows, once the person has placed it. Accepted (answer 4). |
 | No `ContextCompat.registerReceiver(…, RECEIVER_NOT_EXPORTED)` | Not used. The widget's receiver is in the manifest, and not open to other apps. |
-| No destructive migration | Two migrations, both only adding. |
+| No destructive migration | Three migrations. None removes a row or a column. |
 | Colours come from `Theme.kt` (CLAUDE.md) | The widget needs copies as resources. A test fails if they differ. |
 
 ## 12. Changes to other documents
@@ -318,6 +323,7 @@ Made in step 1's documentation commit, except where a step is named:
 - **DESIGN.md, "Widgets":** `RemoteViews`, and why; Favorites as an ordinary tag, first in AppFiler's order; tabs are text or emoji; the smallest sizes; how many apps fit; what can be out of date; no lock screen. "Widgets library" leaves the open decisions.
 - **DESIGN.md, "Interaction design" and milestone 4:** the "Untagged" filter, and the inbox that replaces it.
 - **DESIGN.md, "Hard constraints":** what a placed widget shows is given to the home-screen app.
+- **DESIGN.md, "Build order":** the first alpha comes after the widgets, and tag colours in the next version (step 4).
 - **DESIGN.md, "Data model" and "Look and feel":** a widget's settings; the seven colours (step 8).
 - **README.md:** "with Favorites at the top" becomes "in the order you choose". Widgets move to "Working now" in step 7.
 - **CLAUDE.md:** the widget's colour resources mirror `Theme.kt` (step 2). The home-screen app is the one exception to "No data leaves the app" (step 2).

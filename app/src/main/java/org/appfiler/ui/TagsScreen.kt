@@ -61,6 +61,7 @@ fun TagsScreen(
     state: AppListState,
     snackbars: SnackbarHostState,
     onBack: () -> Unit,
+    onOpenWidgets: () -> Unit,
     onCreate: (TagNameResult.Valid) -> Unit,
     onRename: (TagEntity, TagNameResult.Valid) -> Unit,
     onDelete: (TagEntity) -> Unit,
@@ -88,6 +89,7 @@ fun TagsScreen(
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
                     }
                 },
+                actions = { TextAction(stringResource(R.string.widgets_button), onOpenWidgets) },
             )
         },
         floatingActionButton = {

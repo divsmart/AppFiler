@@ -43,7 +43,7 @@ API 26 is the floor because three things the design depends on arrived in it: `P
 - **Removed tag**: a record that the user removed a tag from an app by hand, so rules and categories never put it back. It's in the schema from version 1.
 - **Apps on other storage**: which of the apps above were last seen on an SD card or other storage that can be taken out. Only their package names, to keep their tags while the card is out.
 - **Rule**: a pattern and a tag, from the rule file.
-- **Widget**: the tags a placed widget shows, which one is selected, its text size, and whether app names show. It's in the same database as the tags, so that a widget can never point at the wrong tag after a damaged database is replaced.
+- **Widget**: the tags a placed widget shows, which one is selected, its text size, whether app names show, and, with one tag, whether its name shows on top. It's in the same database as the tags, so that a widget can never point at the wrong tag after a damaged database is replaced.
 - **Launch count**: per app, counting only launches made through AppFiler. Used for "most used" sorting.
 
 **Tag names** have at most 20 user-visible characters: an emoji, a flag or an accented letter counts as one. The limit is a single constant in the app, not a database constraint. Spaces are allowed. Names are unique ignoring case, and can't contain tabs, newlines or other control characters, which would break the rule file's line format.
@@ -71,7 +71,7 @@ Sequence numbers restart when the phone reboots, so the last one is stored with 
 
 **Automatic tagging.** Rules first, then Android's own category (game, audio, video, image, social, news, maps, productivity) for apps whose developer set one. See "Interaction design" for how user choices take priority.
 
-**Widgets.** There is one widget type. When it's placed, the user picks which tags it shows. With one tag there's no tab column, and it works as a per-tag widget. With several tags it adds a vertical tab column, in the order set in AppFiler. A tab shows the tag's name, which can be just an emoji. Favorites is an ordinary tag: AppFiler doesn't create it or treat its name specially, and whoever wants it first drags it to the top of the Tags screen. Each widget instance remembers its selected tab. Widgets scroll vertically only. Tapping an icon opens that app directly. Widget text size and an option to show icons with or without names are part of the first widget version. Widgets are built with plain `RemoteViews`. Glance (AndroidX) would add four permissions and a library that isn't under Apache 2.0.
+**Widgets.** There is one widget type. When it's placed, the user picks which tags it shows. With one tag there's no tab column, and it works as a per-tag widget, with the tag's name on top unless that's turned off. Tapping the name opens the tag in AppFiler. With several tags it adds a vertical tab column, in the order set in AppFiler. A tab shows the tag's name, which can be just an emoji. Favorites is an ordinary tag: AppFiler doesn't create it or treat its name specially, and whoever wants it first drags it to the top of the Tags screen. Each widget instance remembers its selected tab. Widgets scroll vertically only. Tapping an icon opens that app directly. Widget text size and an option to show icons with or without names are part of the first widget version. Widgets are built with plain `RemoteViews`. Glance (AndroidX) would add four permissions and a library that isn't under Apache 2.0.
 
 A scrolling tab column beside a scrolling app grid works on the Pixel, tested with a throwaway widget. The details of sizes, redraws and empty widgets are in `docs/plans/milestone-3.md`. In summary:
 
@@ -177,7 +177,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
 
 1. **Skeleton.** Empty Compose app, final app ID, manifest with no permissions, release signing set up. Builds and installs.
 2. **App list and tags.** List launchable apps; create, rename, reorder and delete tags (including in place from the chip list); assign apps with tag chips and multi-select; drag to reorder; menu equivalents; undo; the beginner's guide and the hints. The plan is `docs/plans/milestone-2.md`.
-3. **Widgets, and tag colours.** One widget type with optional tag tabs, opening apps in the order set in AppFiler. An optional colour for each tag (see "Look and feel" for the default). Also the "Untagged" view. The plan is `docs/plans/milestone-3.md`.
+3. **Widgets, then tag colours.** First, one widget type with optional tag tabs, opening apps in the order set in AppFiler, and the "Untagged" view. **The first alpha comes after that.** Then, in the next version, an optional colour for each tag (see "Look and feel" for the default). The plan is `docs/plans/milestone-3.md`.
 4. **Inbox.** New-install detection and the "Other Apps" view, with suggested-tag chips. It replaces milestone 3's "Untagged" view.
 5. **Rules.** Rule file parsing, automatic tagging, Android-category fallback, the first-run summary, and offering to turn manual filing into rules.
 6. **Export and import.**
@@ -210,6 +210,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
 - **2027-01-01: a beginner's guide.** This replaces "no tour", decided on 2026-12-30. There's still no welcome screen. The first user test is why: with only one-line hints, a first-time user couldn't tell which tag the apps they were selecting would get, and lost the selection by tapping ✕. Step 12a fixed those two points; the guide shows the whole way through. The guide points at the real controls while the person does the real thing, so there's nothing to read first and remember. It also covers the "first-run explanation" planned for milestone 7, which is dropped from there. See "First use", and step 12b in `docs/plans/milestone-2.md`.
 - **2027-01-01: a damaged database is kept.** The SQLite library AppFiler ships deletes a damaged database by default. Nothing else holds a copy of the tags, so AppFiler sets it aside instead and tells the person. See "Data model".
 - **2027-01-01: milestone 3 plan approved.** Decided by the maintainer. The details are in `docs/plans/milestone-3.md`. In summary: widgets use `RemoteViews`, not Glance; Favorites is an ordinary tag, not pinned (this changes what was said in [Discussion #4](https://github.com/divsmart/AppFiler/discussions/4)); tabs are names, which can be an emoji, not icons; the home-screen app receives what a placed widget shows; no widget on the lock screen; no periodic refresh; seven tag colours.
+- **2027-01-01: the first alpha comes after the widgets.** Tag colours, the second half of milestone 3, follow in the next version. Before this, the alpha was to have both.
 
 ## Release and signing
 

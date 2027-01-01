@@ -3,6 +3,7 @@
 package org.appfiler.widget
 
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.Configuration
 import android.view.LayoutInflater
@@ -18,6 +19,8 @@ import org.appfiler.apps.LaunchableApp
 import org.appfiler.apps.QueryResult
 import org.appfiler.data.AppKey
 import org.appfiler.data.TagEntity
+import org.appfiler.data.WidgetEntity
+import org.appfiler.data.WidgetTextSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -42,7 +45,9 @@ class WidgetViewsTest {
         width: Int = 340,
         height: Int = 200,
         fontScale: Float = 1f,
-        textSp: Float = WidgetShape.TEXT_SP,
+        textSize: WidgetTextSize = WidgetTextSize.SMALL,
+        showNames: Boolean = true,
+        showTagName: Boolean = false,
     ): View {
         lateinit var host: AppWidgetHostView
         instrumentation.runOnMainSync {
@@ -59,7 +64,11 @@ class WidgetViewsTest {
                     setPadding(0, 0, 0, 0)
                 }
             }
-            host.updateAppWidget(WidgetViews(configured, installed).build(0, content, WidgetShape(configured, width, severalTags = (content as? WidgetContent.OfTag)?.tags.orEmpty().size > 1, textSp)))
+            val several = (content as? WidgetContent.OfTag)?.tags.orEmpty().size > 1
+            val shape = WidgetShape(configured, width, several, WidgetEntity(0, null, textSize, showNames, showTagName))
+            // Android 8 takes the widget's resources from here.
+            host.setAppWidget(0, AppWidgetManager.getInstance(context).installedProviders.first { it.provider.packageName == context.packageName })
+            host.updateAppWidget(WidgetViews(configured, installed).build(0, content, shape))
             host.layOut(width, height)
         }
         instrumentation.waitForIdleSync()
@@ -140,9 +149,9 @@ class WidgetViewsTest {
             "Play Books and Audiobooks", "Accrescent", "MegaGlass", "A", "Extraordinarily Long", "F-Droid", "Supercalifragilistic",
             "Église Ågot", "日本語のとても長いアプリ名", "B", "Simple Calendar Pro", "C", "D", "E", "F", "G",
         )
-        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSp in listOf(12f, 14f, 16f)) for (width in listOf(76, 252, 341)) {
-            val case = "text $textSp at $fontScale, $width dp"
-            val grid = draw(WidgetContent.Apps(games, all, all.size), width = width, height = 900, fontScale = fontScale, textSp = textSp)
+        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSize in WidgetTextSize.entries) for (width in listOf(76, 252, 341)) {
+            val case = "text $textSize at $fontScale, $width dp"
+            val grid = draw(WidgetContent.Apps(games, all, all.size), width = width, height = 900, fontScale = fontScale, textSize = textSize)
                 .findViewById<GridView>(R.id.widget_apps)
             assertTrue(case, grid.childCount > grid.numColumns)
             for (i in 0 until grid.childCount) {
@@ -162,12 +171,12 @@ class WidgetViewsTest {
     @Test
     fun ordinaryLongNamesFitWhole() {
         assumeTrue(WidgetViews.SENDS_ROWS)
-        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSp in listOf(12f, 14f, 16f)) for (width in listOf(252, 341)) {
-            val grid = draw(WidgetContent.Apps(games, named("Accrescent", "MegaGlass"), 2), width = width, fontScale = fontScale, textSp = textSp)
+        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSize in WidgetTextSize.entries) for (width in listOf(252, 341)) {
+            val grid = draw(WidgetContent.Apps(games, named("Accrescent", "MegaGlass"), 2), width = width, fontScale = fontScale, textSize = textSize)
                 .findViewById<GridView>(R.id.widget_apps)
             for (i in 0 until grid.childCount) {
                 val name = grid.getChildAt(i).findViewById<TextView>(R.id.widget_app_name)
-                assertEquals("${name.text}, text $textSp at $fontScale, $width dp", 0, name.layout.getEllipsisCount(0))
+                assertEquals("${name.text}, text $textSize at $fontScale, $width dp", 0, name.layout.getEllipsisCount(0))
             }
         }
     }
@@ -177,6 +186,57 @@ class WidgetViewsTest {
 
     private fun View.tags() = findViewById<GridView>(R.id.widget_tags)
     private fun GridView.rows() = (0 until childCount).map { getChildAt(it) }
+
+    @Test
+    fun theNameOfASingleTagIsOnTopAndCanBeTapped() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        for (content in listOf(WidgetContent.Apps(games, apps.take(3), 3), WidgetContent.NoApps(games))) {
+            val widget = draw(content, showTagName = true)
+            assertTrue(widget.shows(R.id.widget_title))
+            assertEquals("Games", widget.text(R.id.widget_title_name))
+            val title = widget.findViewById<View>(R.id.widget_title)
+            assertTrue(title.hasOnClickListeners())
+            assertEquals("Open Games in AppFiler", title.contentDescription)
+            assertTrue("easy to tap", title.height >= (48 * context.resources.displayMetrics.density).toInt())
+            assertTrue("above the apps", title.bottom <= widget.findViewById<View>(R.id.widget_apps).top || content is WidgetContent.NoApps)
+            assertFalse("turned off", draw(content, showTagName = false).shows(R.id.widget_title))
+        }
+        assertFalse("nothing to name", draw(WidgetContent.ChooseTag, showTagName = true).shows(R.id.widget_title))
+    }
+
+    @Test
+    fun withSeveralTagsThereIsNoNameOnTop() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        for (width in listOf(100, 341)) {
+            assertFalse(draw(WidgetContent.Apps(several[1], apps.take(3), 3, several), width = width, showTagName = true).shows(R.id.widget_title))
+        }
+    }
+
+    @Test
+    fun aLongNameOnTopBreaksOnlyAtASpace() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        for (textSize in WidgetTextSize.entries) for (name in listOf("Work and travel", "Internationalization")) {
+            val widget = draw(WidgetContent.Apps(games.copy(name = name), apps.take(3), 3), width = 76, textSize = textSize, showTagName = true)
+            val lines = listOf(R.id.widget_title_name, R.id.widget_title_name_2).map { widget.findViewById<TextView>(it) }.filter { it.visibility == View.VISIBLE }
+            lines.forEach { assertEquals(1, it.lineCount) }
+            assertEquals(name, lines.joinToString(" ") { it.text })
+        }
+    }
+
+    @Test
+    fun namesCanBeHiddenAndTalkBackStillReadsThem() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val some = apps.take(8)
+        val grid = draw(WidgetContent.Apps(games, some, 8), showNames = false).findViewById<GridView>(R.id.widget_apps)
+        val named = draw(WidgetContent.Apps(games, some, 8)).findViewById<GridView>(R.id.widget_apps)
+        val first = grid.getChildAt(0)
+        assertEquals(View.GONE, first.findViewById<View>(R.id.widget_app_name).visibility)
+        assertEquals(View.GONE, first.findViewById<View>(R.id.widget_app_name_2).visibility)
+        assertEquals(some[0].label, first.findViewById<View>(R.id.widget_app).contentDescription)
+        assertTrue("lower rows", first.height < named.getChildAt(0).height)
+        assertTrue("easy to tap", first.height >= (48 * context.resources.displayMetrics.density).toInt())
+        assertEquals("as many as fit", 5, grid.numColumns)
+    }
 
     @Test
     fun severalTagsAreInAColumnBesideTheApps() {
@@ -222,9 +282,9 @@ class WidgetViewsTest {
     @Test
     fun tagNamesBreakOnlyAtSpaces() {
         assumeTrue(WidgetViews.SENDS_ROWS)
-        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSp in listOf(12f, 14f, 16f)) for (width in listOf(160, 252, 341)) {
-            val case = "text $textSp at $fontScale, $width dp"
-            val rows = draw(WidgetContent.NoApps(several[0], several), width = width, height = 900, fontScale = fontScale, textSp = textSp).tags().rows()
+        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSize in WidgetTextSize.entries) for (width in listOf(160, 252, 341)) {
+            val case = "text $textSize at $fontScale, $width dp"
+            val rows = draw(WidgetContent.NoApps(several[0], several), width = width, height = 900, fontScale = fontScale, textSize = textSize).tags().rows()
             assertEquals(case, several.size, rows.size)
             rows.forEachIndexed { i, row ->
                 val lines = listOf(R.id.widget_tag_name, R.id.widget_tag_name_2).map { row.findViewById<TextView>(it) }.filter { it.visibility == View.VISIBLE }
@@ -232,7 +292,7 @@ class WidgetViewsTest {
                 assertEquals("$case: broken at a space", several[i].name, lines.joinToString(" ") { it.text })
                 assertTrue("$case: ends above the next", lines.last().bottom <= (lines.last().parent as View).height)
             }
-            if (fontScale <= 1f || (width >= 252 && fontScale * textSp <= 18.5f)) {
+            if (fontScale <= 1f || (width >= 252 && fontScale * textSize.sp <= 18.5f)) {
                 val favorites = rows[0].findViewById<TextView>(R.id.widget_tag_name)
                 assertEquals("$case: Favorites is whole", 0, favorites.layout.getEllipsisCount(0))
             }
@@ -295,7 +355,7 @@ class WidgetViewsTest {
 
     @Test
     fun theWidgetIsInTheLaunchersListAndNotOnTheLockScreen() {
-        val info = android.appwidget.AppWidgetManager.getInstance(context)
+        val info = AppWidgetManager.getInstance(context)
             .getInstalledProvidersForPackage(context.packageName, null).single()
         assertEquals(WidgetSetupActivity::class.java.name, info.configure.className)
         if (android.os.Build.VERSION.SDK_INT >= 36) {

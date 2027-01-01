@@ -42,6 +42,7 @@ internal class WidgetViews(
         views.setViewVisibility(R.id.widget_more, View.GONE)
         val tooNarrow = content is WidgetContent.OfTag && shape.tooNarrowForTags
         views.setViewVisibility(R.id.widget_wider, if (tooNarrow) View.VISIBLE else View.GONE)
+        setTitle(views, content, shape)
         setTags(views, widgetId, content, shape)
         when (content) {
             WidgetContent.ChooseTag -> {
@@ -91,6 +92,21 @@ internal class WidgetViews(
         else -> R.layout.widget
     }
 
+    /** The tag's name on top, which opens the tag in AppFiler. */
+    private fun setTitle(views: RemoteViews, content: WidgetContent, shape: WidgetShape) {
+        val shows = content is WidgetContent.OfTag && shape.showTagName
+        views.setViewVisibility(R.id.widget_title, if (shows) View.VISIBLE else View.GONE)
+        if (content !is WidgetContent.OfTag || !shows) return
+        val name = content.tag.name
+        views.setLines(R.id.widget_title_name, R.id.widget_title_name_2, shape.title(name), shape)
+        views.hideIfEmpty(R.id.widget_title_name_2, shape.title(name).second)
+        views.setContentDescription(R.id.widget_title, context.getString(R.string.widget_open_tag, name))
+        views.setOnClickPendingIntent(R.id.widget_title, openTag(content.tag))
+    }
+
+    private fun RemoteViews.hideIfEmpty(view: Int, text: String) =
+        setViewVisibility(view, if (text.isEmpty()) View.GONE else View.VISIBLE)
+
     /** The tag column. It's as wide as an empty view's padding, which every version of Android lets a widget change. */
     private fun setTags(views: RemoteViews, widgetId: Int, content: WidgetContent, shape: WidgetShape) {
         val shows = content is WidgetContent.OfTag && shape.tagColumn != null
@@ -127,7 +143,7 @@ internal class WidgetViews(
             val lines = shape.tagName(tag.name)
             setLines(R.id.widget_tag_name, R.id.widget_tag_name_2, lines, shape)
             // A tag is as high as its name, unlike an app.
-            setViewVisibility(R.id.widget_tag_name_2, if (lines.second.isEmpty()) View.GONE else View.VISIBLE)
+            hideIfEmpty(R.id.widget_tag_name_2, lines.second)
             val label = if (selected) context.getString(R.string.widget_tag_selected, tag.name) else tag.name
             setContentDescription(R.id.widget_tag, label)
             setOnClickFillInIntent(R.id.widget_tag, AppFilerWidget.fillIn(tag))
@@ -154,7 +170,8 @@ internal class WidgetViews(
     }
 
     /**
-     * One app: its icon and name. The whole name is the TalkBack label. Every
+     * One app: its icon and name. The whole name is the TalkBack
+     * label, also when names are hidden. Every
      * app is equally high, with room for two lines: a grid takes the height
      * of a row from its last app only, so a higher one would run into the next row.
      */
@@ -165,8 +182,12 @@ internal class WidgetViews(
         setOnClickFillInIntent(R.id.widget_app, OpenAppActivity.fillIn(app))
     }
 
-    private fun RemoteViews.setName(name: String, shape: WidgetShape) =
+    private fun RemoteViews.setName(name: String, shape: WidgetShape) {
         setLines(R.id.widget_app_name, R.id.widget_app_name_2, shape.appName(name), shape)
+        val visibility = if (shape.showNames) View.VISIBLE else View.GONE
+        setViewVisibility(R.id.widget_app_name, visibility)
+        setViewVisibility(R.id.widget_app_name_2, visibility)
+    }
 
     private fun RemoteViews.setLines(first: Int, second: Int, lines: NameLines, shape: WidgetShape) {
         for ((view, text) in listOf(first to lines.first, second to lines.second)) {
@@ -202,10 +223,7 @@ internal class WidgetViews(
         fixed(MainActivity.openTag(context, tag.id).setData(address("appfiler-tag://${tag.id}")))
 
     private fun openSetup(widgetId: Int): PendingIntent = fixed(
-        Intent(context, WidgetSetupActivity::class.java)
-            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-            .setData(address("appfiler-widget://$widgetId"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        WidgetSetupActivity.change(context, widgetId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
 
     /** The data makes each one distinct: Android doesn't compare extras. */

@@ -20,6 +20,8 @@
         android:layout_toEndOf="@id/widget_tags_width"
         android:orientation="vertical">
 
+        <include layout="@layout/widget_part_title" />
+
         <GridView
             android:id="@+id/widget_apps"
             android:layout_width="match_parent"

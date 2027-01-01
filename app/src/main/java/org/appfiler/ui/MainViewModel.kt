@@ -39,6 +39,7 @@ import org.appfiler.data.SheetEdits
 import org.appfiler.data.TagEntity
 import org.appfiler.data.TagRepository
 import org.appfiler.data.WidgetRepository
+import org.appfiler.widget.AppFilerWidget
 import org.appfiler.data.UndoAction
 import org.appfiler.tags.TagNameResult
 import java.text.Collator
@@ -165,6 +166,20 @@ class MainViewModel internal constructor(
             if (_guideFinished.value == null) _guideFinished.value = stored
         }
         viewModelScope.launch { _tagsLost.value = withContext(worker) { tagsLostNow() } }
+    }
+
+    private val _widgets = MutableStateFlow<List<PlacedWidget>?>(null)
+    /** The widgets on the home screen, or null until [loadWidgets]. */
+    val widgets: StateFlow<List<PlacedWidget>?> = _widgets.asStateFlow()
+
+    fun loadWidgets() {
+        viewModelScope.launch {
+            _widgets.value = withTags {
+                val stored = WidgetRepository(database)
+                AppFilerWidget.placed(getApplication()).sorted()
+                    .map { id -> PlacedWidget(id, stored.load(id)?.widgetTags.orEmpty().map { it.name }) }
+            }
+        }
     }
 
     /** Runs on [worker]. */

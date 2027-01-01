@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.text.TextPaint
 import android.util.TypedValue
 import android.widget.GridView
+import org.appfiler.data.WidgetEntity
+import org.appfiler.data.WidgetTextSize
 
 /**
  * A name's two lines. It's broken only at a space, never in a word or at a
@@ -73,14 +75,31 @@ private const val EDGE_DP = 4f
 /** Also in res/layout/widget.xml, for when Android doesn't say how wide the widget is. */
 private const val UNKNOWN_COLUMN_DP = 76f
 
+/** On each side of the tag's name on top. The same as in res/layout/widget.xml. */
+private const val TITLE_MARGIN_DP = 8f
+
+/** In the widget. The system's text size multiplies it. */
+val WidgetTextSize.sp: Float
+    get() = when (this) {
+        WidgetTextSize.SMALL -> 12f
+        WidgetTextSize.MEDIUM -> 14f
+        WidgetTextSize.LARGE -> 16f
+    }
+
 /** The measured width and the drawn one can differ a little, with bold system text for example. */
 private const val TOLERANCE = 1.04f
 
 /**
  * How one widget is laid out at its present width, or 0 if that isn't known,
- * with its text at [textSp]. [severalTags]: it has a tag column, if that fits.
+ * with the settings in [widget]. [severalTags]: it has a tag column, if that fits.
  */
-internal class WidgetShape(context: Context, widthDp: Int, severalTags: Boolean, val textSp: Float = TEXT_SP) {
+internal class WidgetShape(context: Context, private val widthDp: Int, severalTags: Boolean, widget: WidgetEntity = WidgetEntity(0)) {
+    val textSp: Float = widget.textSize.sp
+    val showNames: Boolean = widget.showNames
+
+    /** With several tags, their names are in the column, or there's no room for them. */
+    val showTagName: Boolean = widget.showTagName && !severalTags
+
     private val metrics = context.resources.displayMetrics
     private val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp, metrics) }
 
@@ -106,7 +125,7 @@ internal class WidgetShape(context: Context, widthDp: Int, severalTags: Boolean,
 
     private val appsWidth = widthDp - 2 * EDGE_DP - (tagColumn ?: 0f)
 
-    val columns: Int = if (widthDp > 0) appColumns(appsWidth, LONG_NAMES.maxOf(::measure)) else GridView.AUTO_FIT
+    val columns: Int = if (widthDp > 0) appColumns(appsWidth, if (showNames) LONG_NAMES.maxOf(::measure) else 0f) else GridView.AUTO_FIT
 
     private val nameWidth = (if (widthDp > 0) appsWidth / columns else UNKNOWN_COLUMN_DP) - 2 * NAME_MARGIN_DP
 
@@ -114,11 +133,13 @@ internal class WidgetShape(context: Context, widthDp: Int, severalTags: Boolean,
 
     fun tagName(name: String): NameLines = nameLines(name, (tagColumn ?: TAG_COLUMN_DP) - TAG_MARGINS_DP, ::measureBold)
 
-    companion object {
-        const val TEXT_SP = 12f
+    /** The name on top, across the whole widget. It breaks as in the column, in a very narrow widget. */
+    fun title(name: String): NameLines =
+        nameLines(name, if (widthDp > 0) widthDp - 2 * EDGE_DP - 2 * TITLE_MARGIN_DP else Float.MAX_VALUE, ::measureBold)
 
+    companion object {
         /** The width when the phone is held upright, which is the narrower one. */
-        fun of(context: Context, options: Bundle, severalTags: Boolean): WidgetShape =
-            WidgetShape(context, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), severalTags)
+        fun of(context: Context, options: Bundle, severalTags: Boolean, widget: WidgetEntity): WidgetShape =
+            WidgetShape(context, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), severalTags, widget)
     }
 }

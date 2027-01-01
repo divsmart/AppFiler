@@ -20,8 +20,10 @@ data class WidgetEntity(
     @PrimaryKey @ColumnInfo(name = "widget_id") val widgetId: Int,
     /** The tag it shows now. It may name a deleted tag: then the widget's first tag shows. */
     @ColumnInfo(name = "selected_tag_id") val selectedTagId: Long? = null,
-    @ColumnInfo(name = "text_size") val textSize: WidgetTextSize = WidgetTextSize.MEDIUM,
+    @ColumnInfo(name = "text_size") val textSize: WidgetTextSize = WidgetTextSize.SMALL,
     @ColumnInfo(name = "show_names") val showNames: Boolean = true,
+    /** The tag's name on top. Only a widget with one tag shows it: with several, they're in the column. */
+    @ColumnInfo(name = "show_tag_name") val showTagName: Boolean = true,
 )
 
 /** A widget shows a tag. The order is the tags' own, so it isn't stored here. */

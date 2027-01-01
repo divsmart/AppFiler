@@ -11,6 +11,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 - A row of tags above the list, to show only the apps with that tag. Each app there shows its other tags. The list always opens at the tag's first app.
 - "Untagged", next to "All", shows only the apps that don't have a tag yet.
 - A home-screen widget that shows the apps of the tags you choose, in your order. Tap an app to open it. With several tags, they're in a column beside the apps, and a tap on one shows its apps. If a tag has more apps than a widget can hold, the widget says so, and a tap shows them all in AppFiler.
+- A widget can be changed later: its tags, its text size, and whether app names show. With one tag, its name can show on top, and a tap on it opens the tag in AppFiler. Use the widget's edit button on Android 12 and later, where your home screen has one, or "Widgets" on the Tags screen.
 - A Tags screen to create, rename, reorder and delete tags.
 - Tagging several apps at once. After you add a tag to an app, "Add more apps to Games" lets you pick others for the same tag. It works with the phone held sideways too.
 - With TalkBack, every app has a "Tag" action, so you don't need to double-tap and hold. The guide and the hints explain it when TalkBack is on.

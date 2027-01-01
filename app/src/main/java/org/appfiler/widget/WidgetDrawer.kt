@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import org.appfiler.R
 import org.appfiler.apps.InstalledApps
 import org.appfiler.data.AppFilerDatabase
+import org.appfiler.data.WidgetEntity
 import org.appfiler.data.WidgetRepository
 import java.util.concurrent.ConcurrentHashMap
 
@@ -40,9 +41,11 @@ object WidgetDrawer {
     }
 
     /** What each widget was last drawn with, for [WidgetService]: only while this process lives, and only where it's used. */
-    private val drawn = ConcurrentHashMap<Int, WidgetContent.OfTag>()
+    private val drawn = ConcurrentHashMap<Int, Drawn>()
 
-    fun lastDrawn(widgetId: Int): WidgetContent.OfTag? = drawn[widgetId]
+    class Drawn(val content: WidgetContent.OfTag, val widget: WidgetEntity)
+
+    fun lastDrawn(widgetId: Int): Drawn? = drawn[widgetId]
 
     /** The tag each widget was last drawn with, while this process lives. */
     private val lastTag = ConcurrentHashMap<Int, Long>()
@@ -69,9 +72,9 @@ object WidgetDrawer {
         draw(app, intArrayOf(widgetId), if (changed) Scroll.APPS_TO_TOP else Scroll.NOTHING)
     }
 
-    fun drawLater(context: Context, widgetIds: IntArray): Job {
+    fun drawLater(context: Context, widgetIds: IntArray, scroll: Scroll = Scroll.NOTHING): Job {
         val app = context.applicationContext
-        return run("draw") { draw(app, widgetIds) }
+        return run("draw") { draw(app, widgetIds, scroll) }
     }
 
     private fun drawOrSayOpenAppFiler(context: Context, widgetIds: IntArray, draw: (Context) -> Boolean): Job {
@@ -85,7 +88,7 @@ object WidgetDrawer {
             }
             if (!done) {
                 val views = WidgetViews(app, InstalledApps(app))
-                widgetIds.forEach { AppWidgetManager.getInstance(app).updateAppWidget(it, views.build(it, WidgetContent.Unreadable, shape(app, it, severalTags = false))) }
+                widgetIds.forEach { AppWidgetManager.getInstance(app).updateAppWidget(it, views.build(it, WidgetContent.Unreadable, shape(app, it, severalTags = false, WidgetEntity(it)))) }
             }
         }
     }
@@ -101,7 +104,7 @@ object WidgetDrawer {
         // All read before anything is sent: a failure then changes no widget.
         val read = widgetIds.associateWith(repository::load)
         for ((id, data) in read) {
-            val shape = shape(context, id, severalTags = data != null && data.widgetTags.size > 1)
+            val shape = shape(context, id, severalTags = data != null && data.widgetTags.size > 1, data?.widget ?: WidgetEntity(id))
             val tag = data?.shownTag?.id
             // In a new process, the stored tag is what it showed, if one is stored.
             val before = lastTag[id] ?: data?.widget?.selectedTagId
@@ -109,7 +112,7 @@ object WidgetDrawer {
             sendWithFewerIfRefused(iconLimit(context)) { limit ->
                 val content = widgetContent(data, apps, limit)
                 if (!WidgetViews.SENDS_ROWS) {
-                    if (content is WidgetContent.OfTag) drawn[id] = content else drawn.remove(id)
+                    if (content is WidgetContent.OfTag && data != null) drawn[id] = Drawn(content, data.widget) else drawn.remove(id)
                 }
                 manager.updateAppWidget(id, views.build(id, content, shape, scrolls))
             }
@@ -124,8 +127,8 @@ object WidgetDrawer {
         return true
     }
 
-    internal fun shape(context: Context, widgetId: Int, severalTags: Boolean): WidgetShape =
-        WidgetShape.of(context, AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId), severalTags)
+    internal fun shape(context: Context, widgetId: Int, severalTags: Boolean, widget: WidgetEntity): WidgetShape =
+        WidgetShape.of(context, AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId), severalTags, widget)
 
     /** Worked out at every drawing, from the display as it is now. */
     internal fun iconLimit(context: Context): Int {
