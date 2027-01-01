@@ -50,7 +50,7 @@ Answers to revision 2's questions:
 
 - Each result is one launcher activity, identified by package name plus activity name. A package with two launcher icons gives two entries, and each is tagged separately, as DESIGN.md says.
 - The name and icon are read from the `ResolveInfo` each time and never stored.
-- The query and the icon loading run off the main thread. Icons are cached in memory only, for as long as the process lives.
+- The query and the icon loading run off the main thread. Icons are cached in memory only, for as long as the process lives. Each is kept with the app's install path (`ApplicationInfo.sourceDir`), which Android changes at every update, so an updated app's icon is read again, even if the update came while AppFiler was closed.
 - Apps with no launcher activity never appear. That's the scope rule.
 
 **Keeping the list current, with no manifest receiver, no permission and no background work.**

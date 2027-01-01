@@ -12,23 +12,28 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.appfiler.apps.InstalledApps
+import org.appfiler.apps.LaunchableApp
 import org.appfiler.data.AppKey
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * App icons, loaded off the main thread and kept in memory only, for as long
  * as the process lives. Nothing is written to storage.
+ *
+ * Each icon is kept with the install path it was read for. An update gives the
+ * app a new path, even while AppFiler is closed, so its icon is read again.
  */
-class IconCache private constructor(context: Context) {
-    private val apps = InstalledApps(context)
+class IconCache internal constructor(context: Context, private val apps: InstalledApps = InstalledApps(context)) {
     private val sizePx = (ICON_SIZE_DP * context.resources.displayMetrics.density).toInt()
-    private val icons = ConcurrentHashMap<AppKey, ImageBitmap>()
+    private val icons = ConcurrentHashMap<AppKey, Loaded>()
 
-    /** The icon if it's already loaded, without blocking. */
-    fun peek(key: AppKey): ImageBitmap? = icons[key]
+    private class Loaded(val installPath: String, val icon: ImageBitmap)
 
-    suspend fun load(key: AppKey): ImageBitmap = icons[key] ?: withContext(Dispatchers.IO) {
-        draw(apps.icon(key)).asImageBitmap().also { icons[key] = it }
+    /** The icon if it's already loaded for this version of the app, without blocking. */
+    fun peek(app: LaunchableApp): ImageBitmap? = icons[app.key]?.takeIf { it.installPath == app.installPath }?.icon
+
+    suspend fun load(app: LaunchableApp): ImageBitmap = peek(app) ?: withContext(Dispatchers.IO) {
+        draw(apps.icon(app.key)).asImageBitmap().also { icons[app.key] = Loaded(app.installPath, it) }
     }
 
     // Lint suggests core-ktx's toBitmap(). core-ktx isn't among the
@@ -40,11 +45,6 @@ class IconCache private constructor(context: Context) {
         icon.setBounds(0, 0, sizePx, sizePx)
         icon.draw(Canvas(bitmap))
         return bitmap
-    }
-
-    /** Forgets a package's icons, after the system says it changed (an update can change an icon). */
-    fun evict(packageName: String) {
-        icons.keys.removeAll { it.packageName == packageName }
     }
 
     companion object {

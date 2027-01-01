@@ -152,7 +152,7 @@ fun TagSheet(
                         is SheetHeader.App -> header.item.app.label
                         is SheetHeader.Selection -> pluralStringResource(R.plurals.apps_selected, header.count, header.count)
                     }
-                    (sheet.header as? SheetHeader.App)?.let { AppIcon(it.item.app.key) }
+                    (sheet.header as? SheetHeader.App)?.let { AppIcon(it.item.app) }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             title,

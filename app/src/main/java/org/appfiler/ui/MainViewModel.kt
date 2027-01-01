@@ -103,7 +103,6 @@ class MainViewModel internal constructor(
     constructor(application: Application, saved: SavedStateHandle) : this(application, saved, InstalledApps(application))
 
     private val repository = TagRepository(AppFilerDatabase.get(application))
-    private val icons = IconCache.get(application)
     private val uninstallCheck = UninstallCheck(AppReconciler(installed.ownPackage), SystemClock::elapsedRealtime)
 
     /**
@@ -200,8 +199,7 @@ class MainViewModel internal constructor(
         if (session != null) return
         val scope = CoroutineScope(viewModelScope.coroutineContext + SupervisorJob(viewModelScope.coroutineContext.job))
         session = scope
-        stopWatching = installed.watchChanges { pkg ->
-            icons.evict(pkg)
+        stopWatching = installed.watchChanges {
             debounce?.cancel()
             debounce = scope.launch {
                 // An update sends a burst of callbacks: refresh once, after it settles.

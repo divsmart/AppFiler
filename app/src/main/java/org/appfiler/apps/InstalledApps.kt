@@ -22,7 +22,7 @@ import org.appfiler.data.AppKey
  * that the manifest's <queries> element allows, and per-package lookups.
  * Every failure is mapped to a type, so the reconciler can refuse to act on
  * it. The calls block, so callers run them off the main thread. Open only so
- * that tests can play an update that renames an app.
+ * that tests can play an update or a missing app.
  */
 open class InstalledApps(context: Context) {
     private val context = context.applicationContext
@@ -43,6 +43,7 @@ open class InstalledApps(context: Context) {
                     key = AppKey(it.activityInfo.packageName, it.activityInfo.name),
                     label = it.loadLabel(pm).toString(),
                     onOtherStorage = isOnOtherStorage(it.activityInfo.applicationInfo),
+                    installPath = it.activityInfo.applicationInfo.sourceDir.orEmpty(),
                 )
             },
         )
@@ -94,7 +95,7 @@ open class InstalledApps(context: Context) {
     }
 
     /** The icon of one launcher activity, or the system's default icon if it can't be read. */
-    fun icon(key: AppKey): Drawable = try {
+    open fun icon(key: AppKey): Drawable = try {
         pm.getActivityIcon(ComponentName(key.packageName, key.activityName))
     } catch (e: Exception) {
         pm.defaultActivityIcon

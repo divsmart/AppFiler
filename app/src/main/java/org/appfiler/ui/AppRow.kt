@@ -40,7 +40,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
-import org.appfiler.data.AppKey
+import org.appfiler.apps.LaunchableApp
 
 /**
  * One app: its icon, its name and its tags as small chips, which wrap onto
@@ -128,7 +128,7 @@ fun AppRow(
         ) {
             // Not clickable itself: the whole row is. Its state is read from the row.
             if (selected != null) Checkbox(checked = selected, onCheckedChange = null)
-            AppIcon(item.app.key)
+            AppIcon(item.app)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = label, style = MaterialTheme.typography.bodyLarge)
                 if (tags.isNotEmpty()) {
@@ -149,10 +149,9 @@ fun AppRow(
 
 /** An app's icon, decorative: the text next to it always names the app. */
 @Composable
-fun AppIcon(key: AppKey) {
-    val cache = IconCache.get(LocalContext.current)
-    val icon: ImageBitmap? by produceState(cache.peek(key), key) {
-        value = cache.load(key)
+fun AppIcon(app: LaunchableApp, cache: IconCache = IconCache.get(LocalContext.current)) {
+    val icon: ImageBitmap? by produceState(cache.peek(app), app.key, app.installPath) {
+        value = cache.load(app)
     }
     val size = Modifier.size(IconCache.ICON_SIZE_DP.dp)
     icon?.let { Image(bitmap = it, contentDescription = null, modifier = size) } ?: Box(size)

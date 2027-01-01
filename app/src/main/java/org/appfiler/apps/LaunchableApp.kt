@@ -12,5 +12,14 @@ import org.appfiler.data.AppKey
  *
  * [onOtherStorage]: installed on storage that can be taken out, such as an SD
  * card, not on the phone's own.
+ *
+ * [installPath]: where this version of the app is installed. Android gives it
+ * a new one at every update, so it tells whether an icon read earlier is
+ * still the app's own. Never stored.
  */
-data class LaunchableApp(val key: AppKey, val label: String, val onOtherStorage: Boolean = false)
+data class LaunchableApp(
+    val key: AppKey,
+    val label: String,
+    val onOtherStorage: Boolean = false,
+    val installPath: String = "",
+)
