@@ -23,6 +23,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -155,8 +157,9 @@ fun SelectionTopBar(
  * "Choose other tags". Without one, "Choose tags for 5 apps". Both "Choose"
  * buttons open the tag sheet for the selection, and are disabled while
  * nothing is selected. Above them, until a second app is selected, a line
- * says what to do. The bar is opaque and reaches the bottom edge of the
- * screen, under the navigation bar, so no row shows through or around it.
+ * says what to do. With a carried tag, step 4 of the guide takes that line's
+ * place, if it's higher than [guideFinished] and the screen is tall enough.
+ * The bar is opaque and reaches the bottom edge of the screen, under the navigation bar, so no row shows through or around it.
  * The Scaffold puts the snackbar above it.
  */
 @Composable
@@ -167,16 +170,38 @@ fun SelectionBottomBar(
     canAdd: Boolean,
     onAdd: () -> Unit,
     onChooseTags: () -> Unit,
+    guideFinished: Int?,
+    onSkipGuide: () -> Unit,
 ) {
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    // On a phone held sideways, the card would be squashed to a sliver, so
+    // the hint does its job there.
+    val guide = guideCard(guideFinished, GuidePlace.Selecting(carried != null))
+        ?.takeIf { windowHeight >= MIN_HEIGHT_FOR_CARD }
+    val entrance = rememberGuideEntrance(guide)
+    // With the card, at most this much of the screen: the card scrolls if
+    // it has to, so the buttons and some apps stay in sight.
+    val maxHeight = windowHeight * MAX_BAR_WITH_CARD
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (guide != null) Modifier.heightIn(max = maxHeight) else Modifier)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showHint) {
+            if (guide != null && carried != null) {
+                GuideCard(
+                    guide,
+                    stringResource(R.string.guide_add_to_tag, carried.name),
+                    entrance,
+                    onSkipGuide,
+                    Modifier.weight(1f, fill = false),
+                    arrowCentered = true,
+                    scrolls = true,
+                )
+            } else if (showHint && guideFinished != null) {
                 Hint(
                     carried?.let { stringResource(R.string.selection_hint_tag, it.name) }
                         ?: stringResource(R.string.selection_hint),
@@ -185,7 +210,8 @@ fun SelectionBottomBar(
             }
             val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             if (carried != null) {
-                FilledAction(stringResource(R.string.add_to_tag, carried.name), onAdd, wide, enabled = canAdd)
+                val ring = if (guide != null) Modifier.padding(vertical = 4.dp).guideRing(entrance) else Modifier
+                FilledAction(stringResource(R.string.add_to_tag, carried.name), onAdd, ring.then(wide), enabled = canAdd)
                 TextAction(stringResource(R.string.choose_other_tags), onChooseTags, wide, enabled = count > 0)
             } else {
                 FilledAction(pluralStringResource(R.plurals.choose_tags, count, count), onChooseTags, wide, enabled = count > 0)
@@ -193,6 +219,9 @@ fun SelectionBottomBar(
         }
     }
 }
+
+private const val MAX_BAR_WITH_CARD = 0.5f
+private val MIN_HEIGHT_FOR_CARD = 480.dp
 
 /**
  * An opaque strip behind the system navigation bar, as a Scaffold's bottom

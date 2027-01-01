@@ -19,7 +19,7 @@ The maintainer decided all of these on 2026-12-30. Each one is worked out in the
 | 3 | A tag name has at most 20 user-visible characters, and an emoji counts as one. The limit is one constant in the app, not a database constraint. Spaces are allowed. | §5 |
 | 4 | An updated app keeps its tags. A disabled or archived app is hidden but keeps its tags. Only a real uninstall removes them. | §2 |
 | 5 | Sequence numbers restart at reboot. A failed or empty app query never deletes tags. | §3 |
-| 6 | First use opens on the app list with one hint. Long-press opens the tag sheet. Multi-select, creating tags in the sheet, and undo instead of confirmations. | §6 |
+| 6 | First use opens on the app list with one hint (and, since step 12b, a beginner's guide). Long-press opens the tag sheet. Multi-select, creating tags in the sheet, and undo instead of confirmations. | §6 |
 | 7 | Accessibility: system theme and font size, 48dp targets, TalkBack labels, and a menu equivalent for every drag action. | §6 |
 | 8 | No F-Droid distribution. The F-Droid comment in `app/build.gradle.kts` is reworded in its own commit, naming no store. The README's F-Droid sentence stays as it is. | Step 1 |
 | A | The tag sheet compares each app's tag with its state when the sheet opened. Going back to that state restores the exact original rows in `app_tag` and `app_tag_removed`, including position and source, for one app and for a selection. | §4, §6 |
@@ -252,10 +252,30 @@ Why each choice:
 
 There's one activity and no navigation library. Screens are switched by state, and `BackHandler` handles Back. Icons are vector drawables in `res/drawable`, with no icons library.
 
-**First use.** AppFiler opens straight on the app list, "All" view, every launchable app alphabetically. Above the list, one line of hint: **"Long-press an app to tag it."**
+**First use.** AppFiler opens straight on the app list, "All" view, every launchable app alphabetically. Above the first row is the first card of the beginner's guide (step 12b, "The guide" below). Without the guide, there's one line of hint instead: **"Long-press an app to tag it."**
 
-- The hint shows while no app has a tag, and goes once one does. It's derived from the data, so nothing extra is stored.
-- No welcome screen, no tour, no dialogs.
+- The hint shows while no app has a tag, and goes once one does. It's derived from the data, so nothing extra is stored for it. The guide stores one number.
+- No welcome screen, no dialogs. ("No tour" was replaced by the guide, by the maintainer on 2027-01-01, after the first user test.)
+
+**The guide** (step 12b). Four cards, one at a time, each just above the real control it points at, which has a ring around it:
+
+| Step | Where | Card | Points at | Done when |
+|---|---|---|---|---|
+| 1 | The list, in All | "Press and hold an app" | the first row | a tag sheet opens for an app |
+| 2 | One app's sheet | "Make your first tag", "For example, Games"; if tags exist, "Tap a tag, or make a new one" | "+ New tag"; if tags exist, all the chips | a tag is added to the app |
+| 3 | The same sheet, with a carried tag | "Put more apps in Games" | "Add more apps to Games" | multi-select starts with a carried tag |
+| 4 | Multi-select with a carried tag | "Tap apps, then Add to Games" | "Add to Games" | the tag is added to apps |
+
+- The tag's real name is used everywhere, except in step 2's example.
+- **Progress** is one integer, the highest step finished (0 to 4). Which card shows depends on where the person is, and it shows only if its step is higher than that number. So finishing a later step finishes the earlier ones too. Nothing shows, hints included, until the number is loaded, which is before the list is.
+- Step 2 is hidden while a new tag is being named. A tag counts as added as it does for the carried tag: turning one off and on again isn't adding.
+- If "Done" is tapped at step 3, the card waits for the next sheet with a carried tag. With several tags added, nothing is carried, so steps 3 and 4 don't show.
+- Adding the carried tag through "Choose other tags" finishes step 4 too.
+- **"Skip for now"**, on every card, sets the number to 4. The **"?"** button next to "Tags", read as "Show the guide", sets it back to 0, selects All and scrolls to the top.
+- While a card shows, the hint it replaces is hidden: the list's at step 1, the bottom bar's at step 4.
+- **TalkBack** announces a card when it appears, and reads it, then "Skip for now", then the control.
+- **Large text:** the cards on the list and in the sheet scroll with the rest, and step 3 scrolls into view when it appears. In multi-select the bottom bar takes at most half the screen while it has a card, and the card scrolls inside it, so the buttons and some apps stay in sight.
+- **Short screens** (under 480dp high, such as a phone held sideways): card 4 would be squashed to a sliver, so the one-line hint shows there instead. The step still counts when it's done.
 
 **App list (home).**
 
@@ -722,7 +742,21 @@ Added by the maintainer on 2027-01-01, after a first-time user test. The rules a
   - At the largest font and display size, with a 20-character tag name, every label wraps, nothing is cut off, and some of the list still shows above the bottom bar.
   - With TalkBack: the hint is announced when multi-select starts, along with "1 selected", and the rows in a tag's view are read without that tag.
 
-**Step 12b, a beginner's guide,** comes later. It isn't designed here, and step 12a doesn't build any of it.
+### Step 12b: A beginner's guide
+
+Added by the maintainer on 2027-01-01, after the same user test, and built after step 12c. The rules are in §6, "The guide", and the look is in DESIGN.md, "Look and feel". No schema change, dependency or permission.
+
+- **Changed after the first build (maintainer, 2027-01-01):** the cards are charcoal with bright green text, not solid green, so they don't look like buttons. Their colours are in `ui/theme/Theme.kt`.
+- **Files:** `ui/Guide.kt` (which card shows, and the stored progress), `ui/Controls.kt` (`GuideCard`, `guideRing` and the icon button), `ui/AppListScreen.kt` (step 1 and "?"), `ui/TagSheet.kt` and `ui/TagActionsSheet.kt` (steps 2 and 3), `ui/SelectionTopBar.kt` (step 4), `MainViewModel.kt` (what finishes each step), `res/drawable/ic_guide.xml` and `ic_help.xml`, `strings.xml`, `CHANGELOG.md`.
+- **Tests:**
+  - JVM (`GuideTest`): each step, skipping, replaying, "Done" at step 3, several tags added, steps finished out of order, and nothing before the progress is loaded. `ThemeTest`: the ring and the cards stand out on every surface, and the cards' text is readable.
+  - Instrumented (`GuideProgressTest`), the real ViewModel: what finishes each step and what doesn't, and that progress, a skip and a replay are stored.
+- **On the phone:**
+  - Go through the four steps with a new tag. Each card closes as its step is done.
+  - Skip on any card; then "?" starts again from step 1, at the top of All.
+  - With TalkBack: each card is announced, and read just before its control, and "Skip for now" can be reached.
+  - At the largest font and display size, with a 20-character tag name; in a right-to-left language; in light and dark; and with the system's animations off.
+- **Result (maintainer, 2027-01-01):** passed a user test. The same tester who got stuck on 2026-12-30 now gets through the guide, and used "Skip for now" and "?" without trouble. Step 12b and the card colours are approved.
 
 ### Step 12c: One look and feel
 
@@ -777,7 +811,7 @@ Checked against every hard constraint in DESIGN.md, and the rules in CLAUDE.md t
 | No proprietary dependencies. What ships is Kotlin, AndroidX and Compose only, Apache 2.0; build and test tools may use other free, GPL-compatible licences, or JUnit's EPL-1.0 | The APK gains only AndroidX Room and androidx.sqlite (Apache 2.0). Build and test tools add BSD-3-Clause and MIT artifacts, and JUnit (EPL-1.0), none of them shipped, all approved. | §7; step 13 classpath diff |
 | No new dependency without approval | Everything is listed in §7 and approved. Steps 3 and 4 stop if a resolved tree has anything more. | Steps 3, 4 and 13 |
 | No self-updating code | Nothing downloads or checks for anything. | — |
-| `allowBackup="false"` and data-extraction rules excluding everything | Unchanged. The Room database and its WAL files are in the excluded `database` domain. No SharedPreferences or other files are added. | Step 13, point 4 |
+| `allowBackup="false"` and data-extraction rules excluding everything | Unchanged. The Room database and its WAL files are in the excluded `database` domain. One SharedPreferences file is added, `guide.xml` (step 12b). It holds one integer, how far the beginner's guide got, and no tags or app names. It's in the `sharedpref` domain, which the rules already exclude. | Step 13, point 4 |
 | No data leaves the app except a user-started export | No export in milestone 2. Opening an app sends only an intent naming its launcher activity. | — |
 | Builds stay offline (CLAUDE.md) | The KSP plugin and Room come from Maven Central and Google's repository, already configured. No Plugin Portal. Room's `sqlite-jdbc` unpacks a bundled native library at build time and downloads nothing. Lint's network checks stay off. | Step 4 |
 | `ContextCompat.registerReceiver(…, RECEIVER_NOT_EXPORTED)` not used (CLAUDE.md) | `LauncherApps.Callback` isn't a broadcast receiver. | Code review of step 7 |
@@ -794,7 +828,7 @@ Made in the step 0 docs commit, for review with the rest of that diff:
 - **Data model:** a tag name's rules (decision 3), the source on each assignment, and the record of tags removed by hand (decision 2). Storage names Room 2.x, with KSP at build time.
 - **How things work:** a new "Updates, disabled, archived and uninstalled apps" paragraph (decisions 4 and B), and the reboot and failed-query rules under "New installs" (decision 5).
 - **Interaction design:** first use and the hint, tap to open, long-press for the tag sheet, multi-select from the sheet, the sheet's return-to-opening-state rule (decision A), the menu equivalents, and a new accessibility paragraph (decision 7).
-- **Build order:** milestone 2 adds the first-use hint. Dragging an app onto a tag is marked as not part of milestone 2, with no milestone chosen yet.
+- **Build order:** milestone 2 adds the first-use hint (and, since step 12b, the beginner's guide). Dragging an app onto a tag is marked as not part of milestone 2, with no milestone chosen yet.
 - **Open decisions:** disabled apps and work profiles become decisions. Tag names with spaces stays open only for the rule-file syntax.
 - **Decisions:** dated entries for 2026-12-30, including "no F-Droid distribution".
 - **README.md**, one sentence under "No proprietary code": "The only dependencies are Kotlin, AndroidX…" becomes "The only dependencies shipped in the app are Kotlin, AndroidX and Jetpack Compose, all under the Apache 2.0 licence." Nothing else in the README changes.

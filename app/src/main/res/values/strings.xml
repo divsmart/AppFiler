@@ -6,6 +6,22 @@
     <!-- First use: shown above the list while no app has a tag. -->
     <string name="hint_long_press">Long-press an app to tag it.</string>
 
+    <!-- The beginner's guide: four cards, each just above the control it points at.
+         %1$s is the tag's name, except in guide_step and guide_card_description. -->
+    <string name="guide_hold">Press and hold an app</string>
+    <string name="guide_first_tag">Make your first tag</string>
+    <string name="guide_first_tag_example">For example, Games</string>
+    <string name="guide_choose_tag">Tap a tag, or make a new one</string>
+    <string name="guide_more_apps">Put more apps in %1$s</string>
+    <string name="guide_add_to_tag">Tap apps, then Add to %1$s</string>
+    <!-- "1 of 4". -->
+    <string name="guide_step">%1$d of %2$d</string>
+    <!-- TalkBack reads a card as one item: "Press and hold an app. 1 of 4." -->
+    <string name="guide_card_description">%1$s. %2$s.</string>
+    <string name="guide_skip">Skip for now</string>
+    <!-- TalkBack label of the "?" button, which starts the guide again. -->
+    <string name="guide_show">Show the guide</string>
+
     <!-- TalkBack reads an app row with tags as one item: "Signal. Tags: Chat, Work." -->
     <string name="app_row_with_tags">%1$s. Tags: %2$s.</string>
     <!-- TalkBack: "Double-tap to open". -->

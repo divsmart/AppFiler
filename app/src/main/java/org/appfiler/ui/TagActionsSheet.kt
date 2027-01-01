@@ -73,11 +73,11 @@ fun TagActionsSheet(
 
 /** One action in a sheet: a full-width row with at least a 48dp target. */
 @Composable
-internal fun SheetAction(label: String, onClick: () -> Unit, horizontalPadding: Dp = 24.dp) {
+internal fun SheetAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, horizontalPadding: Dp = 24.dp) {
     Text(
         label,
         style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)

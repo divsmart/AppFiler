@@ -10,6 +10,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /** AppFiler's accent: always with [AccentInk] on it, and never as text or a lone icon on a light background. */
@@ -133,6 +135,29 @@ internal val DarkColors = darkColorScheme(
     onTertiaryFixedVariant = AccentInk,
 )
 
+/**
+ * The guide's cards: charcoal with green text in both themes, so they never
+ * look like a button, which is solid green. No Material role is the same in
+ * both, so they have their own colours. [outline] is null where the
+ * charcoal stands out by itself.
+ */
+@Immutable
+internal data class GuideCardColors(
+    val container: Color,
+    /** The title, icon, step count and "Skip for now". */
+    val content: Color,
+    /** Any smaller text. */
+    val smallText: Color,
+    val outline: Color?,
+)
+
+internal val LightGuideCard =
+    GuideCardColors(container = Color(0xFF242424), content = Accent, smallText = Color(0xFFC4C4C4), outline = null)
+
+internal val DarkGuideCard = LightGuideCard.copy(outline = Accent)
+
+internal val LocalGuideCardColors = staticCompositionLocalOf { LightGuideCard }
+
 /** Behind selected text: lighter than Material's 40%, which leaves the text too faint in dark. */
 internal const val SELECTED_TEXT_ALPHA = 0.25f
 
@@ -142,11 +167,13 @@ internal const val SELECTED_TEXT_ALPHA = 0.25f
  */
 @Composable
 fun AppFilerTheme(content: @Composable () -> Unit) {
-    val colors = if (isSystemInDarkTheme()) DarkColors else LightColors
+    val dark = isSystemInDarkTheme()
+    val colors = if (dark) DarkColors else LightColors
     MaterialTheme(colorScheme = colors) {
         CompositionLocalProvider(
             LocalTextSelectionColors provides
                 TextSelectionColors(colors.primary, colors.primary.copy(alpha = SELECTED_TEXT_ALPHA)),
+            LocalGuideCardColors provides if (dark) DarkGuideCard else LightGuideCard,
             content = content,
         )
     }

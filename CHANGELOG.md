@@ -12,6 +12,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 - A Tags screen to create, rename, reorder and delete tags.
 - Tagging several apps at once. After you add a tag to an app, "Add more apps to Games" lets you pick others for the same tag.
 - Reordering tags, and the apps within a tag, by dragging or with "Move up" and "Move down".
+- A short guide for your first tag: four cards that point at what to tap next. Skip it any time, and tap "?" to see it again.
 - Undo for tagging, moving and deleting, and for cancelling a selection of apps.
 - AppFiler's own look: neutral greys with a bright green accent, the same on every phone. Light or dark follows the system.
 

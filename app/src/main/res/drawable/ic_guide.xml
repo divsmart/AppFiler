@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- A touch: a dot with two rings around it, for the guide's cards. Drawn for AppFiler. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:autoMirrored="false"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,9 a3,3 0 1,1 0,6 a3,3 0 1,1 0,-6 Z" />
+    <path
+        android:pathData="M12,5.5 a6.5,6.5 0 1,1 0,13 a6.5,6.5 0 1,1 0,-13 Z"
+        android:strokeWidth="1.75"
+        android:strokeColor="#FF000000" />
+    <path
+        android:pathData="M12,2 a10,10 0 1,1 0,20 a10,10 0 1,1 0,-20 Z"
+        android:strokeWidth="1.25"
+        android:strokeColor="#FF000000" />
+</vector>

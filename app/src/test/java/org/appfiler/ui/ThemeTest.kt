@@ -10,7 +10,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import org.appfiler.ui.theme.DarkColors
+import org.appfiler.ui.theme.DarkGuideCard
 import org.appfiler.ui.theme.LightColors
+import org.appfiler.ui.theme.LightGuideCard
 import org.appfiler.ui.theme.SELECTED_TEXT_ALPHA
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,6 +102,31 @@ class ThemeTest {
                 check("$name checkbox, cursor, focused field on $where", 3f, c.primary, surface)
             }
             check("$name tick in a checkbox", 3f, c.onPrimary, c.primary)
+        }
+    }
+
+    @Test
+    fun `the guide's ring stands out by its green or by its edge, on every surface`() {
+        for ((name, c) in schemes) {
+            for ((where, surface) in surfaces(c)) {
+                val ratio = maxOf(contrast(c.primaryContainer, surface), contrast(c.onPrimaryContainer, surface))
+                assertTrue("$name ring on $where: $ratio", ratio >= 3f)
+            }
+            check("$name ring's green and edge", 3f, c.primaryContainer, c.onPrimaryContainer)
+        }
+    }
+
+    @Test
+    fun `the guide's card is readable, and stands out from every surface`() {
+        val cards = mapOf("light" to LightGuideCard, "dark" to DarkGuideCard)
+        for ((name, c) in schemes) {
+            val card = cards.getValue(name)
+            check("$name card's title, count and button", 4.5f, card.content, card.container)
+            check("$name card's small text", 4.5f, card.smallText, card.container)
+            card.outline?.let { check("$name card's outline on the card", 3f, it, card.container) }
+            // By its outline if it has one, and otherwise by its charcoal.
+            for ((where, surface) in surfaces(c)) check("$name card on $where", 3f, card.outline ?: card.container, surface)
+            assertTrue("$name card looks like a button", card.container != c.primaryContainer)
         }
     }
 }

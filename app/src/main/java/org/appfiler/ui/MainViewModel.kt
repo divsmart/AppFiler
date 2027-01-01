@@ -128,6 +128,40 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     /** Multi-select, or null when not selecting. Changed on the main thread. */
     val selection: StateFlow<Selection?> = _selection.asStateFlow()
 
+    private val guideStore = GuideStore(application)
+    private val _guideFinished = MutableStateFlow<Int?>(null)
+    /** The highest step of the guide finished, or null until it's loaded. Changed on the main thread. */
+    val guideFinished: StateFlow<Int?> = _guideFinished.asStateFlow()
+
+    init {
+        // Queued before the first refresh, so the list never shows without it.
+        viewModelScope.launch {
+            val stored = withContext(worker) { guideStore.load() }
+            if (_guideFinished.value == null) _guideFinished.value = stored
+        }
+    }
+
+    private fun setGuideFinished(finished: Int) {
+        _guideFinished.value = finished
+        guideStore.save(finished)
+    }
+
+    /** A step of the guide was done, whether or not its card was showing. */
+    private fun finishGuideStep(step: Int) {
+        // Not loaded: there's no list yet to do a step from, and a guess could overwrite a skip.
+        val finished = _guideFinished.value ?: return
+        setGuideFinished(finishedAfter(finished, step))
+    }
+
+    /** "Skip for now", on any card. */
+    fun skipGuide() = setGuideFinished(GuideStep.LAST)
+
+    /** "?": the guide starts again, on All. */
+    fun replayGuide() {
+        setGuideFinished(0)
+        setFilter(Filter.All)
+    }
+
     /** Only touched on [worker], in the same order as the writes; see [UndoSlot]. */
     private val undoSlot = UndoSlot()
     private val _undo = MutableStateFlow<PendingUndo?>(null)
@@ -314,6 +348,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     /** A long-press: the tag sheet for one app, with a snapshot of its rows (decision A). */
     fun openSheet(item: AppListItem) {
         _sheet.update { SheetUi(SheetHeader.App(item), emptyList()) }
+        finishGuideStep(GuideStep.OPEN_SHEET)
         // Only a snapshot: the pending undo stays until a chip is tapped.
         write(readsOnly = true) {
             sheetTarget = SheetTarget.One(item)
@@ -343,6 +378,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         val sheet = _sheet.value ?: return
         val app = (sheet.header as? SheetHeader.App)?.item ?: return
         closeSheet()
+        if (sheet.carried != null) finishGuideStep(GuideStep.SELECT_MORE)
         viewModelScope.launch(worker) { withUndoSlot { clearReselect() } }
         _selection.value = Selection(setOf(app.app.key), sheet.carried?.id, hint = true)
     }
@@ -389,6 +425,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
                 true to buildState()
             }
             show(list)
+            if (added) finishGuideStep(GuideStep.ADD_TO_APPS)
             if (!added) _selection.update { it ?: selected.keptIn(list.apps, list.tags) }
         }
     }
@@ -555,6 +592,14 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     /** A tap on a tag's chip in the sheet, saved at once. */
     fun tapChip(tagId: Long) = write {
         sheetEdits = repository.tapInSheet(sheetEdits ?: return@write, tagId)
+        finishGuideIfTagAdded()
+    }
+
+    /** Step 2 of the guide: one app's sheet has added a tag. Runs on [worker]. */
+    private fun finishGuideIfTagAdded() {
+        if (sheetTarget is SheetTarget.One && sheetEdits?.addedTags().orEmpty().isNotEmpty()) {
+            viewModelScope.launch { finishGuideStep(GuideStep.ADD_TAG) }
+        }
     }
 
     /** "+ New tag" confirmed: the tag is created and applied straight away, and the sheet stays open. */
@@ -562,6 +607,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         val edits = sheetEdits ?: return@write
         try {
             sheetEdits = repository.createTagInSheet(edits, name).second
+            finishGuideIfTagAdded()
         } catch (e: SQLiteConstraintException) {
             // Another tag took the name since the field checked it. Nothing was saved.
         }
@@ -575,18 +621,23 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
      */
     fun closeSheet() {
         _sheet.update { null }
+        val carried = _selection.value?.carriedTag
         viewModelScope.launch {
             val ended = withContext(worker) { endSheet()?.also { offerUndo(it.message to it.undo) } }
+            // "Choose other tags" can add the carried tag too, which is step 4 of the guide.
+            if (ended?.forSelection == true && carried in ended.addedTags) finishGuideStep(GuideStep.ADD_TO_APPS)
             if (ended?.forSelection == true) _selection.update { selectionAfterSheet(it, changed = true) }
         }
     }
 
     /**
-     * A sheet session that changed something: how many tags, what the
-     * snackbar says, its undo, and whether it was a selection's sheet.
+     * A sheet session that changed something: how many tags, which were
+     * added to every app, what the snackbar says, its undo, and whether it
+     * was a selection's sheet.
      */
     private class EndedSheet(
         val changedTags: Int,
+        val addedTags: Set<Long>,
         val message: UndoMessage,
         val undo: UndoAction.RestoreSheet,
         val forSelection: Boolean,
@@ -605,7 +656,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
             is SheetTarget.One -> UndoMessage.SheetChanged(target.item.app.label, changed)
             is SheetTarget.Many -> UndoMessage.SelectionChanged(target.apps.size, changed)
         }
-        return EndedSheet(changed, message, edits.undo(), target is SheetTarget.Many)
+        return EndedSheet(changed, edits.addedTags(), message, edits.undo(), target is SheetTarget.Many)
     }
 
     /**

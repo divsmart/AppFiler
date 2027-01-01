@@ -78,7 +78,9 @@ A scrolling tab column beside a scrolling app grid in the same widget must be te
 
 The aim: organizing should be close to effortless. The user should rarely have to file anything by hand, and when they do, it should take one or two taps.
 
-**First use.** AppFiler opens straight on the list of apps, with one short hint: "Long-press an app to tag it." The hint goes once any app has a tag. There's no welcome screen and no tour.
+**First use.** AppFiler opens straight on the list of apps, with no welcome screen. A short beginner's guide goes with the person through their first tag: four cards, one at a time, each pointing at the real control. They are "Press and hold an app", "Make your first tag", "Put more apps in Games" and "Tap apps, then Add to Games", always with the real tag's name. A card closes when the person does that step, and the next one appears when they reach it. Nothing is dimmed or blocked, and every control keeps working. "Skip for now", on every card, ends the guide, and the "?" button in the list's top bar starts it again.
+
+**Hints for people without the guide.** Where a card isn't showing, the one-line hints do its job: on the list, "Long-press an app to tag it.", which goes once any app has a tag, and in multi-select, a line above the button.
 
 **Tapping an app opens it. Long-pressing it opens its tag sheet**, so tagging an app takes two taps: long-press, then tap the tag.
 
@@ -125,6 +127,8 @@ Nothing in AppFiler should look as if it came from a different app. So its colou
 - **Snackbar buttons** such as "Undo" take whichever of the two is readable there. A snackbar is dark in the light theme and light in the dark one, so that's `#79FF79` in light and `#10240F` in dark.
 - **Disabled buttons** are grey.
 - **Hints**, lines that say what to do or why a list is empty, have a `#79FF79` bar down the leading edge and text in the normal text colour. They have no fill or outline, so they don't look like buttons.
+- **Solid green is something you tap, and charcoal with green text is something you read.** Guide cards and buttons never share a look, so nobody mistakes one for the other. "Skip for now" is the one exception: a quiet text button on the card.
+- **The beginner's guide** has charcoal cards (`#242424`) in both themes, with an arrow pointing at the control. The title, icon, step count and "Skip for now" are `#79FF79`, and any smaller text is light grey (`#C4C4C4`). In dark, a `#79FF79` outline goes around the card and its arrow; in light there's none, because charcoal stands out by itself. The control has a `#79FF79` ring with thin `#10240F` edges, a small gap away from it, so it stands out around a green button too. The ring pulses three times, then stays still, and doesn't pulse if the system's animations are off.
 - **"On" chips, the selected filter and selected rows** have a quiet green tint. A tick or a checkbox shows the state too, so it never depends on colour alone.
 - **Tags** are that same darker, quiet green by default: `#29422A` in dark, and its light counterpart `#D8F0D8` in light. When tag colours arrive in milestone 3, a tag without a chosen colour keeps it. `#79FF79` is never offered as a tag colour: it stays reserved for buttons, hints and the beginner's guide, along with the small control details below.
 - **Checkboxes, the text cursor and a focused field's outline** are `#10240F` in light and `#79FF79` in dark. Other outlines and icons are grey.
@@ -156,12 +160,12 @@ The line format is decided (see "Decisions"). Details not yet settled, such as t
 Each milestone ends with a working build installed on a real phone, and the hard constraints checked.
 
 1. **Skeleton.** Empty Compose app, final app ID, manifest with no permissions, release signing set up. Builds and installs.
-2. **App list and tags.** List launchable apps; create, rename, reorder and delete tags (including in place from the chip list); assign apps with tag chips and multi-select; drag to reorder; menu equivalents; undo; the first-use hint. The plan is `docs/plans/milestone-2.md`.
+2. **App list and tags.** List launchable apps; create, rename, reorder and delete tags (including in place from the chip list); assign apps with tag chips and multi-select; drag to reorder; menu equivalents; undo; the beginner's guide and the hints. The plan is `docs/plans/milestone-2.md`.
 3. **Widgets, and tag colours.** One widget type with optional tag tabs, opening apps in the order set in AppFiler. An optional colour for each tag (see "Look and feel" for the default). Starts with a throwaway test widget on the Pixel (scrolling tab column beside a scrolling grid).
 4. **Inbox.** New-install detection and the "Other Apps" view, with suggested-tag chips.
 5. **Rules.** Rule file parsing, automatic tagging, Android-category fallback, the first-run summary, and offering to turn manual filing into rules.
 6. **Export and import.**
-7. **Shortcuts and polish.** Pinned tag shortcuts, "most used" sorting, first-run explanation.
+7. **Shortcuts and polish.** Pinned tag shortcuts, "most used" sorting.
 8. **First release.** Signed APK on GitHub Releases with the certificate fingerprint in the README and the APK checksum in the release notes; the release checks above passed; `assetlinks.json` live on appfiler.org; submitted to Privacy Guides' Verified Apps; split APKs ready for Accrescent.
 
 ## Open decisions
@@ -188,6 +192,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
   - **No F-Droid distribution.** AppFiler isn't distributed through F-Droid.
 - **2027-01-01: the tag carries into multi-select, and cancelling a selection can be undone.** A first-time user test showed that, after making a tag and selecting more apps, it wasn't clear which tag they would get, and that ✕ lost the selection. See "Interaction design", and step 12a in `docs/plans/milestone-2.md`.
 - **2027-01-01: AppFiler's own colours, not the wallpaper's.** This replaces the dynamic colour chosen on 2026-12-30, so that the whole app has one look. See "Look and feel".
+- **2027-01-01: a beginner's guide.** This replaces "no tour", decided on 2026-12-30. There's still no welcome screen. The first user test is why: with only one-line hints, a first-time user couldn't tell which tag the apps they were selecting would get, and lost the selection by tapping ✕. Step 12a fixed those two points; the guide shows the whole way through. The guide points at the real controls while the person does the real thing, so there's nothing to read first and remember. It also covers the "first-run explanation" planned for milestone 7, which is dropped from there. See "First use", and step 12b in `docs/plans/milestone-2.md`.
 
 ## Release and signing
 

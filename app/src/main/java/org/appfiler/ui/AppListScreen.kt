@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,6 +104,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val selected by viewModel.filter.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val filter = resolveFilter(selected, state.tags)
+    val guideFinished by viewModel.guideFinished.collectAsStateWithLifecycle()
     val viewedTag = (filter as? Filter.Tag)?.let { f -> state.tags.firstOrNull { it.id == f.id } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -126,6 +128,17 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     )
     val rows = if (dragTag != null) reorder.order(shown.map { it.app.key }).mapNotNull(byKey::get) else shown
 
+    // Step 1 of the guide, above the first row. Steps 2 and 3 are in the tag
+    // sheet, and step 4 in the bottom bar.
+    val guide = if (selection == null) {
+        guideCard(guideFinished, GuidePlace.AppList(rows = filter == Filter.All && state.loaded && rows.isNotEmpty()))
+    } else {
+        null
+    }
+    val entrance = rememberGuideEntrance(guide)
+    // The list keeps its place by row, so a card added above would be out of sight.
+    LaunchedEffect(guide) { if (guide != null) list.scrollToItem(0) }
+
     // Back leaves multi-select before it leaves the app.
     BackHandler(enabled = selection != null) { viewModel.cancelSelection() }
 
@@ -138,7 +151,18 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 if (selecting == null) {
                     TopAppBar(
                         title = { Text(stringResource(R.string.app_name)) },
-                        actions = { TextAction(stringResource(R.string.tags_button), onOpenTags) },
+                        actions = {
+                            IconAction(
+                                R.drawable.ic_help,
+                                stringResource(R.string.guide_show),
+                                onClick = {
+                                    viewModel.replayGuide()
+                                    // If its card was already there, but scrolled away.
+                                    scope.launch { list.scrollToItem(0) }
+                                },
+                            )
+                            TextAction(stringResource(R.string.tags_button), onOpenTags)
+                        },
                     )
                 } else {
                     SelectionTopBar(
@@ -171,6 +195,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                     } == true,
                     onAdd = viewModel::addCarriedTag,
                     onChooseTags = viewModel::openSelectionSheet,
+                    guideFinished = guideFinished,
+                    onSkipGuide = viewModel::skipGuide,
                 )
             } else {
                 NavigationBarBackground()
@@ -182,7 +208,20 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             if (state.refreshFailed) {
                 item(key = "refresh-failed") { RefreshFailed(onRetry = viewModel::retry) }
             }
-            if (showLongPressHint(filter, state.showHint, state.loaded, selecting = selection != null)) {
+            // The card takes the hint's place. Neither shows until the guide's progress is loaded.
+            if (guide != null) {
+                item(key = "guide") {
+                    GuideCard(
+                        guide,
+                        stringResource(R.string.guide_hold),
+                        entrance,
+                        viewModel::skipGuide,
+                        Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    )
+                }
+            } else if (guideFinished != null &&
+                showLongPressHint(filter, state.showHint, state.loaded, selecting = selection != null)
+            ) {
                 item(key = "hint") { Hint(stringResource(R.string.hint_long_press), HintPadding) }
             }
             if (filter is Filter.Tag && shown.isEmpty()) {
@@ -204,10 +243,12 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                     selected = selection?.let { item.app.key in it.apps },
                     onToggle = { viewModel.toggleSelected(item.app.key) },
                     actions = actions,
-                    modifier = if (dragTag != null) {
-                        Modifier.reorderableItem(this, reorder, item.app.key, MaterialTheme.colorScheme.surfaceContainerHigh)
-                    } else {
-                        Modifier
+                    modifier = when {
+                        dragTag != null ->
+                            Modifier.reorderableItem(this, reorder, item.app.key, MaterialTheme.colorScheme.surfaceContainerHigh)
+                        // Inside the row, which reaches both edges of the screen.
+                        guide != null && index == 0 -> Modifier.guideRing(entrance, gap = (-6).dp, corner = 12.dp)
+                        else -> Modifier
                     },
                     trailing = if (dragTag != null) {
                         {
@@ -238,6 +279,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             onCreate = viewModel::createTagInSheet,
             onSelectMore = viewModel::selectMore,
             onDismiss = viewModel::closeSheet,
+            guideFinished = guideFinished,
+            onSkipGuide = viewModel::skipGuide,
             moves = moves,
             onMove = { move -> tagId?.let { viewModel.moveFromSheet(it, move) } },
         )
