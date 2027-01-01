@@ -31,9 +31,24 @@ sealed interface UndoMessage {
 
     /** "Moved Signal to position 2 and changed 1 tag": a Move from a sheet whose chips changed, undone as one. */
     data class MovedAfterSheet(val name: String, val position: Int, val tags: Int) : UndoMessage
+
+    /** "Added Games to 3 apps", from multi-select with a carried tag. */
+    data class AddedToTag(val name: String, val apps: Int) : UndoMessage
+
+    /** "Selection cancelled". */
+    data object SelectionCancelled : UndoMessage
 }
 
-data class PendingUndo(val id: Long, val message: UndoMessage, val action: UndoAction)
+/** What the pending undo puts back. */
+sealed interface UndoTarget {
+    /** A change to the tags, undone in the database. */
+    data class Write(val action: UndoAction) : UndoTarget
+
+    /** A cancelled selection, brought back on screen only. */
+    data class Reselect(val selection: Selection) : UndoTarget
+}
+
+data class PendingUndo(val id: Long, val message: UndoMessage, val target: UndoTarget)
 
 /**
  * The one pending undo (DESIGN.md: undo instead of confirmations). A new
@@ -52,11 +67,22 @@ class UndoSlot {
     var pending: PendingUndo? = null
         private set
 
-    fun offer(message: UndoMessage, action: UndoAction): PendingUndo =
-        PendingUndo(nextId++, message, action).also { pending = it }
+    fun offer(message: UndoMessage, action: UndoAction): PendingUndo = offer(message, UndoTarget.Write(action))
 
-    /** The action to undo, if [id] is still the pending one. Clears the slot. */
-    fun take(id: Long): UndoAction? = pending?.takeIf { it.id == id }?.also { pending = null }?.action
+    /** "Selection cancelled": replaces the pending undo, like a change. */
+    fun offerReselect(selection: Selection): PendingUndo =
+        offer(UndoMessage.SelectionCancelled, UndoTarget.Reselect(selection))
+
+    private fun offer(message: UndoMessage, target: UndoTarget): PendingUndo =
+        PendingUndo(nextId++, message, target).also { pending = it }
+
+    /** What to undo, if [id] is still the pending one. Clears the slot. */
+    fun take(id: Long): UndoTarget? = pending?.takeIf { it.id == id }?.also { pending = null }?.target
+
+    /** A new selection started: a cancelled one is out of date. The undo of a write stays. */
+    fun clearReselect() {
+        if (pending?.target is UndoTarget.Reselect) pending = null
+    }
 
     /**
      * Something was written that offers no undo of its own (a new tag, a
@@ -92,6 +118,8 @@ fun UndoSnackbar(pending: PendingUndo?, host: SnackbarHostState, onUndo: (Long) 
             }
             is UndoMessage.TagDeleted -> resources.getQuantityString(R.plurals.tag_deleted, m.apps, m.name, m.apps)
             is UndoMessage.RemovedFromTag -> resources.getQuantityString(R.plurals.removed_from_tag, m.apps, m.name, m.apps)
+            is UndoMessage.AddedToTag -> resources.getQuantityString(R.plurals.added_to_tag, m.apps, m.name, m.apps)
+            UndoMessage.SelectionCancelled -> resources.getString(R.string.selection_cancelled)
             is UndoMessage.Moved -> resources.getString(R.string.moved_to_position, m.name, m.position)
             is UndoMessage.MovedAfterSheet ->
                 resources.getQuantityString(R.plurals.moved_and_tags_changed, m.tags, m.name, m.position, m.tags)

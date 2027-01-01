@@ -54,6 +54,8 @@ import org.appfiler.data.AppKey
  * long-press toggles the row, which shows a checkbox and a tinted background,
  * and TalkBack reads it as checked or not checked.
  *
+ * [tags] are the tags shown and read: in a tag's view, all but that tag.
+ *
  * [actions] are TalkBack custom actions, such as the moves in a tag view.
  *
  * [trailing], such as a drag handle, sits at the end of the row, outside the
@@ -67,16 +69,17 @@ fun AppRow(
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    tags: List<String> = item.tags,
     selected: Boolean? = null,
     onToggle: () -> Unit = {},
     actions: List<CustomAccessibilityAction> = emptyList(),
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val label = item.app.label
-    val description = if (item.tags.isEmpty()) {
+    val description = if (tags.isEmpty()) {
         label
     } else {
-        stringResource(R.string.app_row_with_tags, label, item.tags.joinToString(", "))
+        stringResource(R.string.app_row_with_tags, label, tags.joinToString(", "))
     }
     val clicks = if (selected == null) {
         Modifier.combinedClickable(
@@ -119,12 +122,12 @@ fun AppRow(
             AppIcon(item.app.key)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = label, style = MaterialTheme.typography.bodyLarge)
-                if (item.tags.isNotEmpty()) {
+                if (tags.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        item.tags.forEach { TagChip(it, onHighlight = selected == true) }
+                        tags.forEach { TagChip(it, onHighlight = selected == true) }
                     }
                 }
             }

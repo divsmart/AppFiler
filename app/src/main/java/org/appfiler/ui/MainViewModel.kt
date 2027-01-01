@@ -124,19 +124,9 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     /** All, or the selected tag's view. */
     val filter: StateFlow<Filter> = _filter.asStateFlow()
 
-    private val _selection = MutableStateFlow<Set<AppKey>?>(null)
-    /** The selected apps in multi-select, or null when not selecting. */
-    val selection: StateFlow<Set<AppKey>?> = _selection.asStateFlow()
-
-    private val _selectionHint = MutableStateFlow(false)
-    /** Whether multi-select shows "Tap the apps you want to tag.": until a second app is selected. */
-    val selectionHint: StateFlow<Boolean> = _selectionHint.asStateFlow()
-
-    /** Changes the selection, and with it the hint. Main thread. */
-    private fun setSelection(next: Set<AppKey>?) {
-        _selection.value = next
-        _selectionHint.update { selectionHintAfter(it, next) }
-    }
+    private val _selection = MutableStateFlow<Selection?>(null)
+    /** Multi-select, or null when not selecting. Changed on the main thread. */
+    val selection: StateFlow<Selection?> = _selection.asStateFlow()
 
     /** Only touched on [worker], in the same order as the writes; see [UndoSlot]. */
     private val undoSlot = UndoSlot()
@@ -262,12 +252,12 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     /**
      * Shows a new list. If the selected tag is gone, the view falls back to
      * All, and an app that's gone (uninstalled, disabled or archived) drops
-     * out of the selection.
+     * out of the selection, as does a carried tag that's gone.
      */
     private fun show(list: AppListState) {
         _state.update { list }
         setFilter(resolveFilter(_filter.value, list.tags))
-        setSelection(pruneSelection(_selection.value, list.apps))
+        _selection.update { it?.keptIn(list.apps, list.tags) }
     }
 
     fun selectFilter(filter: Filter) {
@@ -317,7 +307,8 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
             is SheetTarget.One -> SheetHeader.App(list.apps.firstOrNull { it.app.key == target.item.app.key } ?: target.item)
             is SheetTarget.Many -> SheetHeader.Selection(target.apps.size)
         }
-        return SheetUi(header, chipsFor(list.tags, edits))
+        val carried = if (header is SheetHeader.App) carriedFromSheet(list.tags, edits) else null
+        return SheetUi(header, chipsFor(list.tags, edits), carried)
     }
 
     /** A long-press: the tag sheet for one app, with a snapshot of its rows (decision A). */
@@ -330,9 +321,9 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         }
     }
 
-    /** "Tag…" in multi-select: the tag sheet for every selected app, with a snapshot of their rows. */
+    /** "Choose tags for 5 apps" or "Choose other tags" in multi-select: the tag sheet for every selected app, with a snapshot of their rows. */
     fun openSelectionSheet() {
-        val selected = _selection.value?.takeIf { it.isNotEmpty() } ?: return
+        val selected = _selection.value?.apps?.takeIf { it.isNotEmpty() } ?: return
         // In list order, so apps added to a tag in one go are appended alphabetically.
         val apps = selectionInListOrder(selected, _state.value.apps)
         if (apps.isEmpty()) return
@@ -343,27 +334,63 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         }
     }
 
-    /** "Select more apps" in one app's sheet: the sheet closes as usual, and multi-select starts with that app. */
+    /**
+     * "Select more apps", or "Add more apps to Games", in one app's sheet: the
+     * sheet closes as usual, and multi-select starts with that app and the
+     * tag the label named. A selection cancelled earlier can't come back now.
+     */
     fun selectMore() {
-        val app = (_sheet.value?.header as? SheetHeader.App)?.item ?: return
+        val sheet = _sheet.value ?: return
+        val app = (sheet.header as? SheetHeader.App)?.item ?: return
         closeSheet()
-        _selectionHint.value = true
-        setSelection(setOf(app.app.key))
+        viewModelScope.launch(worker) { withUndoSlot { clearReselect() } }
+        _selection.value = Selection(setOf(app.app.key), sheet.carried?.id, hint = true)
     }
 
     /** A tap or long-press on a row in multi-select. */
     fun toggleSelected(key: AppKey) {
-        setSelection(_selection.value?.let { toggleSelection(it, key) })
+        _selection.update { it?.withApps(toggleSelection(it.apps, key)) }
     }
 
     /** "Select all": every app shown in the current view joins the selection. */
     fun selectAll(shown: List<AppListItem>) {
-        setSelection(_selection.value?.let { selectAllShown(it, shown) })
+        _selection.update { it?.withApps(selectAllShown(it.apps, shown)) }
     }
 
-    /** Back or ✕ leaves multi-select. */
-    fun endSelection() {
-        setSelection(null)
+    /**
+     * Back or "Cancel" leaves multi-select. Two or more selected apps can be
+     * brought back with Undo, which replaces the pending one; with fewer, the
+     * pending undo stays.
+     */
+    fun cancelSelection() {
+        val cancelled = _selection.value ?: return
+        _selection.value = null
+        if (offersReselect(cancelled)) viewModelScope.launch(worker) { withUndoSlot { offerReselect(cancelled) } }
+    }
+
+    /**
+     * "Add to Games": the carried tag is added to the selected apps that lack
+     * it, in list order, and the snackbar offers undo. Multi-select ends at
+     * once, so nothing else can be done to the selection meanwhile. If the
+     * tag turns out to be gone (an Undo tapped just before deleted it),
+     * nothing is written and the selection comes back without it.
+     */
+    fun addCarriedTag() {
+        val selected = _selection.value ?: return
+        val tagId = selected.carriedTag ?: return
+        _selection.value = null
+        viewModelScope.launch {
+            val (added, list) = withContext(worker) {
+                val before = buildState()
+                val tag = before.tags.firstOrNull { it.id == tagId }
+                val apps = appsLackingTag(selected.apps, before.apps, before.tagApps[tagId].orEmpty())
+                if (tag == null || apps.isEmpty()) return@withContext false to before
+                offerUndo(UndoMessage.AddedToTag(tag.name, apps.size) to repository.addTag(apps, tagId))
+                true to buildState()
+            }
+            show(list)
+            if (!added) _selection.update { it ?: selected.keptIn(list.apps, list.tags) }
+        }
     }
 
     /**
@@ -372,7 +399,9 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
      * apps leave the view, so multi-select ends.
      */
     fun removeSelectionFromTag(tag: TagEntity) {
-        val selected = _selection.value ?: return
+        val selected = _selection.value?.apps ?: return
+        // At once, so a Cancel tapped meanwhile can't replace this undo.
+        _selection.value = null
         viewModelScope.launch {
             val list = withContext(worker) {
                 val had = repository.assignments().filter { it.tagId == tag.id }
@@ -387,7 +416,6 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
                 buildState()
             }
             show(list)
-            setSelection(null)
         }
     }
 
@@ -540,7 +568,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     }
 
     /**
-     * The sheet closed, by swipe, Back or "Select more apps": one undo for
+     * The sheet closed, by "Done", swipe, Back or "Select more apps": one undo for
      * everything done in it, if anything changed. A selection's sheet that
      * changed a tag also ends multi-select; one that changed nothing leaves
      * the selection as it was.
@@ -549,7 +577,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         _sheet.update { null }
         viewModelScope.launch {
             val ended = withContext(worker) { endSheet()?.also { offerUndo(it.message to it.undo) } }
-            if (ended?.forSelection == true) setSelection(selectionAfterSheet(_selection.value, changed = true))
+            if (ended?.forSelection == true) _selection.update { selectionAfterSheet(it, changed = true) }
         }
     }
 
@@ -583,17 +611,20 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     /**
      * "Undo" on the snackbar. Taken on [worker], just before it's written, so
      * a change written since (even one whose snackbar hasn't shown yet)
-     * means this undo is out of date, and it does nothing.
+     * means this undo is out of date, and it does nothing. Undoing a
+     * cancelled selection writes nothing: it only starts selecting again.
      */
     fun undo(id: Long) {
         viewModelScope.launch {
-            val (list, sheet) = withContext(worker) {
-                val action = withUndoSlot { take(id) } ?: return@withContext null
-                repository.undo(action)
+            val (target, list, sheet) = withContext(worker) {
+                val target = withUndoSlot { take(id) } ?: return@withContext null
+                if (target is UndoTarget.Write) repository.undo(target.action)
                 val list = buildState()
-                list to sheetUi(list)
+                Triple(target, list, sheetUi(list))
             } ?: return@launch
             show(list)
+            // A selection started meanwhile wins over the cancelled one.
+            if (target is UndoTarget.Reselect) _selection.update { it ?: target.selection.restoredIn(list.apps, list.tags) }
             _sheet.update { if (it == null) null else sheet }
         }
     }

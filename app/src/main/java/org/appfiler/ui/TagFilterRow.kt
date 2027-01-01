@@ -38,6 +38,13 @@ fun resolveFilter(filter: Filter, tags: List<TagEntity>): Filter =
     if (filter is Filter.Tag && tags.none { it.id == filter.id }) Filter.All else filter
 
 /**
+ * The tags a row shows: in a tag's view, only the app's other tags, since
+ * every app there has that one. Names are unique, so the name is enough.
+ */
+fun tagsOnRow(item: AppListItem, viewed: TagEntity?): List<String> =
+    if (viewed == null) item.tags else item.tags - viewed.name
+
+/**
  * Each tag's apps, in the tag's order. Only apps in [present] are listed:
  * a disabled, archived or not-yet-rechecked app is hidden, and keeps its
  * place, so it comes back where it was.

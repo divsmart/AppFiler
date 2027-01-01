@@ -17,6 +17,8 @@
     <!-- The tag sheet. -->
     <string name="sheet_instructions">Tap a tag to add or remove it.</string>
     <string name="new_tag">+ New tag</string>
+    <!-- The button at the bottom of the tag sheet, which closes it. Every tap was already saved. -->
+    <string name="done">Done</string>
     <string name="tag_name_label">Tag name</string>
     <string name="add_tag">Add</string>
     <plurals name="tag_name_too_long">
@@ -26,6 +28,8 @@
     <string name="tag_name_duplicate">A tag with this name already exists</string>
     <string name="tag_name_forbidden">Tag names can\'t contain line breaks or control characters</string>
     <string name="select_more_apps">Select more apps</string>
+    <!-- Instead of "Select more apps", when one tag was just added to the app: "Add more apps to Games". -->
+    <string name="add_more_apps_to_tag">Add more apps to %1$s</string>
     <!-- The tag sheet's title for a selection: "5 apps selected". -->
     <plurals name="apps_selected">
         <item quantity="one">%1$d app selected</item>
@@ -37,14 +41,18 @@
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
-    <string name="end_selection">Stop selecting</string>
     <!-- The button at the bottom in multi-select, which opens the tag sheet for the selection. -->
-    <plurals name="tag_selection">
-        <item quantity="one">Tag %1$d app</item>
-        <item quantity="other">Tag %1$d apps</item>
+    <plurals name="choose_tags">
+        <item quantity="one">Choose tags for %1$d app</item>
+        <item quantity="other">Choose tags for %1$d apps</item>
     </plurals>
     <!-- Above that button, while only the first app is selected. -->
     <string name="selection_hint">Tap the apps you want to tag.</string>
+    <!-- Instead of those, when a tag is carried over from the app's tag sheet:
+         "Add to Games", and under it a button that opens the tag sheet. -->
+    <string name="add_to_tag">Add to %1$s</string>
+    <string name="choose_other_tags">Choose other tags</string>
+    <string name="selection_hint_tag">Tap the apps to add to %1$s.</string>
     <string name="select_all">Select all</string>
     <!-- In a tag view: "Remove from Games". -->
     <string name="remove_from_tag">Remove from %1$s</string>
@@ -68,6 +76,13 @@
         <item quantity="one">Removed %1$s from %2$d app</item>
         <item quantity="other">Removed %1$s from %2$d apps</item>
     </plurals>
+    <!-- Undo, after "Add to Games" in multi-select: "Added Games to 3 apps". -->
+    <plurals name="added_to_tag">
+        <item quantity="one">Added %1$s to %2$d app</item>
+        <item quantity="other">Added %1$s to %2$d apps</item>
+    </plurals>
+    <!-- Undo, after Cancel or Back in multi-select: brings the selection back. -->
+    <string name="selection_cancelled">Selection cancelled</string>
     <!-- Undo, after deleting a tag: "Deleted Games (12 apps)". -->
     <plurals name="tag_deleted">
         <item quantity="one">Deleted %1$s (%2$d app)</item>

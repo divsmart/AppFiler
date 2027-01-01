@@ -232,6 +232,7 @@ Why each choice:
 
 - Every change returns its inverse as an undo action, held in the ViewModel. A snackbar offers "Undo". A new change replaces the pending undo.
 - An undo puts back a snapshot, so it applies only while nothing else has been written since its change. A change that offers no undo of its own (a new tag, a rename, a tap in the sheet, a reconcile that remapped or deleted rows) clears the pending undo, and its snackbar goes. Opening the sheet writes nothing, so it doesn't. The pending undo is offered, taken and cleared on the same single worker thread as the writes, in their order, so an Undo tapped while a newer change is still being written does nothing, instead of overwriting that change. (Added after step 12, when tracing how an Undo could fail to apply.)
+- The slot can also hold a cancelled selection (step 12a, §6). That isn't the inverse of a write: it holds the selected apps and the carried tag's ID, and its Undo writes nothing to the database. It's offered, taken and cleared on the same worker thread, and every write clears or replaces it. Starting a new selection clears it too, but never clears the undo of a write, such as the one the sheet has just offered.
 - Deleting a tag keeps a snapshot of the tag row and all its `app_tag` and `app_tag_removed` rows. Undo re-inserts them in one transaction with the same ids and positions.
 - No soft-delete columns. Undo is lost if the process dies within those few seconds, which is acceptable.
 
@@ -261,7 +262,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 - A top bar with a "Tags" button.
 - Under it, a row of filter chips: **All**, then each tag in order. The row appears once the first tag exists.
 - **All**: every launchable app, alphabetical. Each row shows the icon, the name and the app's tags as small chips, which wrap onto a second line rather than being cut off.
-- **A tag selected**: that tag's apps in their custom order, each with a **drag handle** to reorder.
+- **A tag selected**: that tag's apps in their custom order, each with a **drag handle** to reorder. The rows don't repeat that tag, only the app's other tags, in multi-select too. (Step 12a.)
 - **Tap a row**: opens the app (answer 4).
 - **Long-press a row**: opens the **tag sheet** for that app. **Tagging an app takes two taps**: long-press, then tap the tag.
 
@@ -271,9 +272,14 @@ There's one activity and no navigation library. Screens are switched by state, a
 - Every tag as a toggle chip. Each tap is saved at once, so nothing is lost if the sheet is swiped away.
 - The last chip, **"+ New tag"**, turns into the name field in place, with its counter. Confirming creates the tag, applies it straight away, and leaves the sheet open. That's "tags created in place".
 - Below the chips, the actions that DESIGN.md's "long-press menu" calls for:
-  - **"Select more apps"**, which enters multi-select with this app already selected;
+  - **"Select more apps"**, which enters multi-select with this app already selected. If exactly one tag was added in this sheet, it reads **"Add more apps to Games"** and carries that tag over (step 12a, "The carried tag" below);
   - in a tag view, **"Move up"**, **"Move down"**, **"Move to top"** and **"Move to bottom"**, the menu equivalents of dragging.
 - For a selection, each chip shows on, off or mixed. Tapping a mixed or off chip adds the tag to every selected app, and tapping an on chip removes it from all of them. A chip that was mixed when the sheet opened cycles: mixed → on for all → off for all → back to the original mix.
+- At the bottom, a full-width filled button, **"Done"**, for one app and for a selection. (Added to step 12a by the maintainer on 2027-01-01: on the phone, after ticking a tag, nothing showed what to do next, and swiping down was the only way out.)
+  - It does exactly what swiping down does: the same close, the same Undo, and a selection ends if a tag changed.
+  - It's always shown, so the layout doesn't jump when a tag is ticked, except while the new-tag name field is open. Then "Add" is the only button, so a typed name isn't lost.
+  - It stays visible above the navigation bar, and everything above it scrolls when it doesn't fit. So the sheet always opens at its full height, never half-way.
+  - "Select more apps" and the Move actions stay above it, as plain text rows, secondary to it.
 
 **The sheet compares with its opening state (decision A).** When the sheet opens, it takes a snapshot of every `app_tag` and `app_tag_removed` row for its app or apps. Each chip tap then decides, separately for each app:
 
@@ -287,14 +293,14 @@ There's one activity and no navigation library. Screens are switched by state, a
 
 **Undo for the sheet.** A snackbar would sit under the modal sheet, out of sight. So inside the sheet, a tap is undone by tapping again, which the rule above makes exact. When the sheet closes, if anything changed, **one** snackbar offers to undo the whole sheet: "Signal: 2 tags changed · Undo". Undo restores the snapshot for every app, and deletes any tag created in the sheet.
 
-- **Closing by "Select more apps"** is an ordinary close: the sheet's undo is offered, and stays available while selecting.
+- **Closing by "Select more apps" or "Add more apps to Games"** is an ordinary close: the sheet's undo is offered, and stays available while selecting.
 - **A Move from the sheet** (in a tag view, step 11) closes the sheet first, which ends its session, so no later tap can restore a position the move has renumbered. If chips were changed in that sheet, **one** undo reverses both, in one transaction: the move, then the whole sheet, back to the exact rows from when it opened, deleting any tag created in it. The snackbar names both: "Moved Signal to position 2 and changed 1 tag · Undo". If the sheet changed nothing, the undo is the move's alone. (Decided by the maintainer on 2026-12-30, after step 11 showed that the move's undo would otherwise replace the sheet's.)
 
 **Multi-select.**
 
-- Entered from "Select more apps" in the sheet. In selection mode, a tap or a long-press toggles a row. Back or the ✕ button leaves.
-- A contextual top bar shows ✕, "N selected" and "Select all". In a tag view, it also offers "Remove from *tag*".
-- At the bottom, a full-width filled button, "Tag 1 app" or "Tag 5 apps", opens the tag sheet for the selection. It's disabled while nothing is selected. It sits on an opaque bar that reaches the bottom edge of the screen, under the navigation bar, and the snackbar shows above it. While only the first app is selected, the bar also says "Tap the apps you want to tag."; the line goes for good once a second app is selected. The list's own "Long-press an app to tag it." is hidden while selecting, and returns when selection mode ends if nothing is tagged yet. (Changed by the maintainer on 2026-12-30, after a phone test showed that a "Tag…" action at the top didn't make the next step obvious.)
+- Entered from "Select more apps" or "Add more apps to Games" in the sheet. In selection mode, a tap or a long-press toggles a row. Back or "Cancel" leaves.
+- A contextual top bar shows a "Cancel" text button, "N selected" and "Select all". In a tag view, it also offers "Remove from *tag*".
+- At the bottom, without a carried tag, a full-width filled button, "Choose tags for 1 app" or "Choose tags for 5 apps", opens the tag sheet for the selection. It's disabled while nothing is selected. It sits on an opaque bar that reaches the bottom edge of the screen, under the navigation bar, and the snackbar shows above it. While only the first app is selected, the bar also says "Tap the apps you want to tag."; the line goes for good once a second app is selected. The list's own "Long-press an app to tag it." is hidden while selecting, and returns when selection mode ends if nothing is tagged yet. (Changed by the maintainer on 2026-12-30, after a phone test showed that a "Tag…" action at the top didn't make the next step obvious.)
 - On a selected row, the tag chips take the page's colour and an outline, because the row's tint is the chips' usual colour.
 - Outside multi-select too, the list and the Tags screen have an opaque strip under the navigation bar, so the last row scrolls clear of it and the three navigation buttons stay readable.
 - Details settled in step 10, and approved by the maintainer on 2026-12-30:
@@ -303,6 +309,22 @@ There's one activity and no navigation library. Screens are switched by state, a
   - "Select all" adds every app shown in the current view to the selection.
   - A selected app that is uninstalled, disabled or archived drops out of the selection.
   - A mixed chip has a dash, and a selected row a checkbox and a tint, so neither depends on colour alone.
+
+**The carried tag** (step 12a). In a first-time user test, after making a tag and selecting more apps, the tester couldn't tell which tag they would get, and tapping ✕ lost the selection.
+
+- **What is carried.** A tag counts as *added* in a sheet if the app has it now and didn't when the sheet opened, whether it was tapped or created there. A tag turned off and on again isn't added, and removing other tags makes no difference. With exactly one added tag, the sheet's action reads "Add more apps to Games" and multi-select starts with that app selected and Games carried. With none, or several, it stays "Select more apps" and carries nothing.
+- **The bottom bar with a carried tag.** A full-width filled button, **"Add to Games"**, and under it a text button, **"Choose other tags"**, which opens the selection's tag sheet. "Add to Games" is enabled only when a selected app lacks the tag, and "Choose other tags" when any app is selected. Until a second app is selected, the hint above them says "Tap the apps to add to Games."
+- **"Add to Games"** adds the tag with `TagRepository.addTag`, in list order, and only to the selected apps that lack it. Multi-select ends, and the snackbar says "Added Games to 3 apps", counting only those apps, with Undo.
+- **"Choose other tags"** follows the ordinary rule for a selection's sheet: if a tag was changed, multi-select ends; if not, the selection and its carried tag stay.
+- **The tag is held by ID**, and its name is read from the current tags. If it disappears (for example, the sheet's Undo deletes the tag created there), it's dropped, the selection stays, and the bar goes back to "Choose tags for 5 apps". "Add to Games" checks again just before writing: if the tag is gone by then, it writes nothing.
+
+**Cancelling a selection** (step 12a).
+
+- If "Cancel" or Back ends a selection of two or more apps, a snackbar offers "Selection cancelled" with Undo, which restores the selection and its carried tag. Nothing is written to the database.
+- This offer replaces any pending undo, so the undo of the sheet that started the selection is no longer available. With fewer than two apps selected, nothing is offered and the pending undo stays.
+- Any later write or new selection clears the offer. Other ways out of multi-select ("Add to Games", "Remove from *tag*", a change in the selection's sheet) aren't cancellations and never make it.
+- Restoring drops apps that are no longer listed, and the carried tag if it no longer exists. If no app is left, multi-select doesn't start. The hint doesn't come back.
+- If Undo is tapped on the Tags screen, AppFiler goes back to the list, where the restored selection is.
 
 **Tags screen.**
 
@@ -321,9 +343,9 @@ There's one activity and no navigation library. Screens are switched by state, a
 - **48dp touch targets.** Material 3 chips and buttons enforce this already. Custom clickable things (rows, drag handles, the hint's area) get `Modifier.minimumInteractiveComponentSize()`.
 - **TalkBack labels.**
   - Every icon-only button has a `contentDescription` from `strings.xml`.
-  - An app row is read as one item: "Signal. Tags: Chat, Work."
+  - An app row is read as one item: "Signal. Tags: Chat, Work." In a tag's view it names only the other tags, like the row itself: "Signal. Tags: Work." in Chat.
   - A tag chip in the sheet is a tri-state toggle, read as "Games, checked", "not checked" or "partially checked".
-  - In selection mode, each row reads its selected state, and "N selected" is a polite live region, so changes are announced.
+  - In selection mode, each row reads its selected state, and "N selected" is a polite live region, so changes are announced. The hint in the bottom bar is announced when it appears.
   - The failed-query message is announced too.
 - **A menu equivalent for every drag.** Reordering apps in a tag and reordering tags each have "Move up", "Move down", "Move to top" and "Move to bottom", in the sheets above and as `semantics { customActions }` on the row. TalkBack users get them from the actions menu without dragging or long-pressing.
 - **Right-to-left.** `supportsRtl` is already on. Compose mirrors the layout, and the drag handle moves with it.
@@ -645,6 +667,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - With TalkBack, "N selected" is announced and mixed chips read "partially checked".
   - Back leaves selection mode.
 - **Changed after step 12 (maintainer, 2026-12-30):** the "Tag 5 apps" button at the bottom replaces "Tag…" at the top, with the hint line while only one app is selected; closing the selection's sheet after a change ends multi-select; chips on a selected row get an outline; and an opaque strip under the navigation bar on the list and the Tags screen. JVM tests: when the hint shows, and the selection after the sheet closes. On the phone, with screenshots: light, dark and wallpaper colours, the largest font, gesture and three-button navigation, the last row clear of the bottom bar in both modes, and the snackbar above the button.
+- **Changed again by step 12a:** the button's label, ✕, and the carried tag.
 
 ### Step 11: Reordering through menus
 
@@ -669,6 +692,37 @@ The accessible path comes first, so it's never missing.
   - Drag apps within a tag, and drag tags, including past the edge of the screen in a long list. Undo a drag.
   - Each handle is a 48dp target.
   - The right-to-left, TalkBack and hidden-app checks for this step are in step 13.
+
+### Step 12a: Carry the tag into multi-select, and undo a cancelled selection
+
+Added by the maintainer on 2027-01-01, after a first-time user test. The rules are in §6, "The carried tag" and "Cancelling a selection". No schema change, dependency or permission.
+
+- **Files:** `data/SheetEdits.kt` (which tags were added), `ui/TagSheet.kt` (the action's label, and "Done"), `ui/SelectionTopBar.kt` ("Cancel", the bottom bar and the selection rules), `ui/UndoSnackbar.kt` (the two new messages, and a cancelled selection in the undo slot), `ui/TagFilterRow.kt`, `ui/AppRow.kt` and `ui/AppListScreen.kt` (the tags shown on a row), `MainViewModel.kt`, `strings.xml`, `CHANGELOG.md`. `res/drawable/ic_close.xml` goes, since nothing uses it any more. `TagRepository` doesn't change.
+- **Tests:**
+  - JVM:
+    - the carried tag: one added by tap or created; none; two; one added and turned off again; one turned off and on again; one added and another removed;
+    - which selected apps lack the tag, in list order, and when "Add to Games" is enabled;
+    - a carried tag that disappears is dropped and the selection kept;
+    - when cancelling offers Undo (two or more apps), and what it restores: apps no longer listed and a deleted tag are dropped;
+    - the undo slot: a cancelled selection replaces a pending undo; a write clears it; a new selection clears it but not the undo of a write;
+    - the tags shown on a row, in All and in a tag's view.
+  - Instrumented, the real ViewModel against a real database (`CarriedTagTest`):
+    - "Add to Games" writes only the apps that lacked the tag, in list order, and Undo restores the exact rows;
+    - Undo that deletes the carried tag, with "Add to Games" tapped straight after: nothing is written, and the selection stays;
+    - Cancel with two apps, then Undo: the selection and its carried tag are back, and the database is unchanged;
+    - Cancel with one app: the sheet's undo is still offered.
+    - a new selection clears a cancelled one.
+- **On the phone:**
+  - Create a tag in an app's sheet, tap "Add more apps to…", select three more apps and add them. The snackbar counts three, and Undo removes the tag from those three only.
+  - Do the same, but tap Undo on the sheet's snackbar while selecting: the button becomes "Choose tags for…", and the selection stays.
+  - Cancel a selection, with the button and with Back, and undo each.
+  - "Done" in the tag sheet, for one app and for a selection, does what swiping down does, with the same Undo. It hides while a new tag's name is typed. With many tags or the largest font, it stays in sight and the rest scrolls.
+  - Cancel a selection, open Tags, then tap Undo: AppFiler goes back to the list, with the selection restored.
+  - In a tag's view, the rows don't repeat that tag.
+  - At the largest font and display size, with a 20-character tag name, every label wraps, nothing is cut off, and some of the list still shows above the bottom bar.
+  - With TalkBack: the hint is announced when multi-select starts, along with "1 selected", and the rows in a tag's view are read without that tag.
+
+**Step 12b, a beginner's guide,** comes later. It isn't designed here, and step 12a doesn't build any of it.
 
 ### Step 13: Final checks on the release APK
 

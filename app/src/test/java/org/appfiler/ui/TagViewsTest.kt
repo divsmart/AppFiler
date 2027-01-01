@@ -68,4 +68,12 @@ class TagViewsTest {
         assertEquals(emptyList<AppListItem>(), views[work.id])
         assertEquals(mapOf(games.id to 2, work.id to 0), appCounts(listOf(games, work), rows))
     }
+
+    @Test
+    fun `a row shows every tag in All, and only the other tags in a tag's view`() {
+        val both = item("a").copy(tags = listOf("Games", "Work"))
+        assertEquals(listOf("Games", "Work"), tagsOnRow(both, null))
+        assertEquals(listOf("Work"), tagsOnRow(both, games))
+        assertEquals(emptyList<String>(), tagsOnRow(both.copy(tags = listOf("Games")), games))
+    }
 }

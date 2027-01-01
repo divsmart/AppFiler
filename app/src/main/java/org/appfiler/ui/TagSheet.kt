@@ -15,16 +15,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.triStateToggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +44,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.appfiler.R
 import org.appfiler.data.ChipState
 import org.appfiler.data.Move
@@ -57,8 +65,16 @@ sealed interface SheetHeader {
     data class Selection(val count: Int) : SheetHeader
 }
 
-/** What the open tag sheet shows. */
-data class SheetUi(val header: SheetHeader, val chips: List<ChipUi>)
+/**
+ * What the open tag sheet shows. [carried] is the tag that "Select more
+ * apps" would carry into multi-select, or null: the action's label and what
+ * it does both come from it, so they always agree.
+ */
+data class SheetUi(val header: SheetHeader, val chips: List<ChipUi>, val carried: TagEntity? = null)
+
+/** The one tag added in the sheet, to carry into multi-select. Null if none was added, or several. */
+fun carriedFromSheet(tags: List<TagEntity>, edits: SheetEdits): TagEntity? =
+    edits.addedTags().singleOrNull()?.let { id -> tags.firstOrNull { it.id == id } }
 
 /** Every tag's chip, in tag order, as the sheet's session sees it now: on, off or mixed. */
 fun chipsFor(tags: List<TagEntity>, edits: SheetEdits): List<ChipUi> =
@@ -74,9 +90,12 @@ fun ChipState.toggleableState(): ToggleableState = when (this) {
 /**
  * The tag sheet for one app or a selection (decision A, plan §6). Each tap
  * is saved at once, so nothing is lost if the sheet is swiped away. Undo for
- * the whole sheet is offered once it closes. One app's sheet also offers
- * "Select more apps", which starts multi-select with that app, and in a tag
- * view the [moves] that apply to the app there.
+ * the whole sheet is offered once it closes, by "Done" or a swipe down.
+ * "Done" stays at the bottom; everything above it scrolls when it doesn't
+ * fit. One app's sheet also offers "Select more apps", which starts
+ * multi-select with that app (or "Add more apps to Games", if Games is the
+ * one tag added here), and in a tag view the [moves] that apply to the app
+ * there.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -93,61 +112,93 @@ fun TagSheet(
     var creating by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+    // Opens at its full height, never half-way, where "Done" would be out of sight.
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
+    val scope = rememberCoroutineScope()
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                val title = when (val header = sheet.header) {
-                    is SheetHeader.App -> header.item.app.label
-                    is SheetHeader.Selection -> pluralStringResource(R.plurals.apps_selected, header.count, header.count)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    val title = when (val header = sheet.header) {
+                        is SheetHeader.App -> header.item.app.label
+                        is SheetHeader.Selection -> pluralStringResource(R.plurals.apps_selected, header.count, header.count)
+                    }
+                    (sheet.header as? SheetHeader.App)?.let { AppIcon(it.item.app.key) }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Text(
+                            stringResource(R.string.sheet_instructions),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                (sheet.header as? SheetHeader.App)?.let { AppIcon(it.item.app.key) }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.semantics { heading() },
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    sheet.chips.forEach { chip ->
+                        TagToggleChip(chip.name, chip.state, onClick = { onTap(chip.tagId) })
+                    }
+                    if (!creating) {
+                        NewTagChip(onClick = { creating = true })
+                    }
+                }
+                if (creating) {
+                    TagNameField(
+                        text = name,
+                        onTextChange = { name = it },
+                        state = NameFieldState.of(name, IcuGraphemeCounter, existingKeys),
+                        confirmLabel = stringResource(R.string.add_tag),
+                        onConfirm = { valid ->
+                            onCreate(valid)
+                            name = ""
+                            creating = false
+                        },
                     )
-                    Text(
-                        stringResource(R.string.sheet_instructions),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                }
+                if (sheet.header is SheetHeader.App) {
+                    // Full width, under the chips, as the sheet's actions (plan §6).
+                    val selectMore = sheet.carried?.let { stringResource(R.string.add_more_apps_to_tag, it.name) }
+                        ?: stringResource(R.string.select_more_apps)
+                    SheetAction(selectMore, onSelectMore, horizontalPadding = 0.dp)
+                    moves.forEach { move -> SheetAction(moveLabel(move), { onMove(move) }, horizontalPadding = 0.dp) }
                 }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                sheet.chips.forEach { chip ->
-                    TagToggleChip(chip.name, chip.state, onClick = { onTap(chip.tagId) })
-                }
-                if (!creating) {
-                    NewTagChip(onClick = { creating = true })
-                }
-            }
-            if (creating) {
-                TagNameField(
-                    text = name,
-                    onTextChange = { name = it },
-                    state = NameFieldState.of(name, IcuGraphemeCounter, existingKeys),
-                    confirmLabel = stringResource(R.string.add_tag),
-                    onConfirm = { valid ->
-                        onCreate(valid)
-                        name = ""
-                        creating = false
+            // Not while a name is being typed: "Add" is the only button then,
+            // so the name isn't lost by mistake.
+            if (!creating) {
+                Button(
+                    onClick = {
+                        // Slides away as a swipe does, then closes the same way.
+                        scope.launch { sheetState.hide() }
+                            .invokeOnCompletion { if (!sheetState.isVisible) onDismiss() }
                     },
-                )
-            }
-            if (sheet.header is SheetHeader.App) {
-                // Full width, under the chips, as the sheet's actions (plan §6).
-                SheetAction(stringResource(R.string.select_more_apps), onSelectMore, horizontalPadding = 0.dp)
-                moves.forEach { move -> SheetAction(moveLabel(move), { onMove(move) }, horizontalPadding = 0.dp) }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.done), textAlign = TextAlign.Center)
+                }
             }
         }
     }

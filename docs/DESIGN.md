@@ -86,9 +86,13 @@ The aim: organizing should be close to effortless. The user should rarely have t
 
 **The inbox is the to-do list.** Untagged apps wait in "Other Apps", each showing suggested tags as chips. One tap accepts a suggestion. An empty inbox means everything is organized.
 
-**Tag chips for filing.** Each app shows its tags as chips that toggle on and off with a tap. Because an app can carry several tags, chips are faster than dragging an app to each tag in turn.
+**Tag chips for filing.** An app's tag sheet shows the tags as chips that toggle on and off with a tap. Because an app can carry several tags, chips are faster than dragging an app to each tag in turn. Each tap is saved at once. A "Done" button at the bottom of the sheet closes it just as swiping down does. It is always in sight, except while a new tag's name is being typed. In the list, each app shows the tags it has. A tag's own view leaves that tag out and shows only the app's other tags.
 
-**Multi-select.** From an app's tag sheet, "Select more apps" starts selecting. Then a tag can be applied to, or removed from, all of them in one action. The next step is always in sight: a full-width "Tag 5 apps" button at the bottom opens the tag sheet for the selection, and until a second app is selected a line says "Tap the apps you want to tag." Once the sheet has changed a tag, selecting is done.
+**Multi-select.** From an app's tag sheet, "Select more apps" starts selecting. Then a tag can be applied to, or removed from, all of them in one action. The next step is always in sight: a full-width "Choose tags for 5 apps" button at the bottom opens the tag sheet for the selection, and until a second app is selected a line says "Tap the apps you want to tag." Once the sheet has changed a tag, selecting is done.
+
+**The tag carries over.** If exactly one tag was just added to the app in its sheet, "Select more apps" becomes "Add more apps to Games", and the button at the bottom becomes "Add to Games", which adds the tag to the selected apps that lack it and ends selecting. The button always names the tag the apps will get. "Choose other tags", under it, opens the tag sheet instead.
+
+**A selection isn't lost by accident.** "Cancel" or Back leaves multi-select. If two or more apps were selected, Undo brings the selection back, with its carried tag.
 
 **The tag sheet remembers how it opened.** Turning a tag back to how it was when the sheet opened restores exactly what was there, for one app or a selection: an app turned off and on again keeps its place in the tag and the source of its tag, and a tag turned on and off again leaves no record of a removal.
 
@@ -96,7 +100,7 @@ The aim: organizing should be close to effortless. The user should rarely have t
 
 **Drag and drop for ordering.** Drag to reorder apps within a tag and the tags themselves; widgets follow that order. Dragging an app onto a tag also files it, as a shortcut. Home-screen widgets can't support dragging inside them (Android only lets launchers move or resize a whole widget), so all rearranging happens in AppFiler.
 
-**Undo instead of confirmations.** Every change that is hard to reverse by hand can be undone for a few seconds, so no action needs an "Are you sure?" dialog. Creating and renaming a tag have no Undo: they are easily reversed by hand, by renaming it back or deleting the new tag, and they end any Undo still on offer. Changes made in the tag sheet are undone together, from one "Undo" shown when the sheet closes. A Move made from the sheet is undone together with them.
+**Undo instead of confirmations.** Every change that is hard to reverse by hand can be undone for a few seconds, so no action needs an "Are you sure?" dialog. Creating and renaming a tag have no Undo: they are easily reversed by hand, by renaming it back or deleting the new tag, and they end any Undo still on offer. Changes made in the tag sheet are undone together, from one "Undo" shown when the sheet closes. A Move made from the sheet is undone together with them. Cancelling a selection of two or more apps can be undone too, although it changes no tags. Only the latest undo is on offer.
 
 **Tags created in place.** A new tag can be created from inside the chip list, without leaving the current screen.
 
@@ -163,6 +167,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
   - **Work profiles and other users**: AppFiler shows the apps of the profile it runs in. Each profile's copy has its own tags, and there's no cross-profile view. It's tested in the main profile only, and other profiles aren't treated as bugs.
   - **First use, tap and long-press, accessibility**: see "Interaction design".
   - **No F-Droid distribution.** AppFiler isn't distributed through F-Droid.
+- **2027-01-01: the tag carries into multi-select, and cancelling a selection can be undone.** A first-time user test showed that, after making a tag and selecting more apps, it wasn't clear which tag they would get, and that ✕ lost the selection. See "Interaction design", and step 12a in `docs/plans/milestone-2.md`.
 
 ## Release and signing
 

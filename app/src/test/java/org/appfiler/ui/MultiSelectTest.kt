@@ -144,8 +144,78 @@ class MultiSelectTest {
 
     @Test
     fun `closing the selection's sheet ends multi-select only if a tag was changed`() {
-        val selected = setOf(a.app.key, b.app.key)
+        val selected = Selection(setOf(a.app.key, b.app.key), carriedTag = games.id)
         assertNull(selectionAfterSheet(selected, changed = true))
         assertEquals(selected, selectionAfterSheet(selected, changed = false))
+    }
+
+    // The carried tag
+
+    /** The sheet of one app, a, which has Chat. */
+    private fun oneApp() = SheetEdits.open(listOf(a.app.key), listOf(row(a, chat, 0)), emptyList())
+
+    private fun SheetEdits.tapped(vararg taps: TagEntity) = taps.fold(this) { edits, tag -> edits.tap(tag.id, 10).first }
+
+    private fun carried(edits: SheetEdits) = carriedFromSheet(tags, edits)
+
+    @Test
+    fun `exactly one added tag is carried, tapped or created`() {
+        assertEquals(games, carried(oneApp().tapped(games)))
+        assertEquals(work, carried(oneApp().withCreatedTag(work.id).tapped(work)))
+    }
+
+    @Test
+    fun `no added tag, or two, carries nothing`() {
+        assertNull(carried(oneApp()))
+        assertNull(carried(oneApp().tapped(games, work)))
+    }
+
+    @Test
+    fun `a tag turned off again isn't added, tapped or created`() {
+        assertNull(carried(oneApp().tapped(games, games)))
+        assertNull(carried(oneApp().withCreatedTag(work.id).tapped(work, work)))
+        assertEquals("the other one is left", work, carried(oneApp().tapped(games, work, games)))
+    }
+
+    @Test
+    fun `a tag the app already had isn't added by going off and on`() {
+        assertNull(carried(oneApp().tapped(chat, chat)))
+    }
+
+    @Test
+    fun `removing another tag makes no difference`() {
+        assertEquals(games, carried(oneApp().tapped(chat, games)))
+    }
+
+    @Test
+    fun `only selected apps that lack the tag get it, in list order`() {
+        val selected = linkedSetOf(c.app.key, a.app.key, b.app.key)
+        assertEquals(listOf(a.app.key, c.app.key), appsLackingTag(selected, listOf(a, b, c), tagged = listOf(b)))
+        assertEquals("nothing to add: disabled", emptyList<AppKey>(), appsLackingTag(setOf(b.app.key), listOf(a, b, c), listOf(b)))
+        assertEquals(emptyList<AppKey>(), appsLackingTag(emptySet(), listOf(a, b, c), listOf(b)))
+    }
+
+    @Test
+    fun `a carried tag that disappears is dropped and the selection stays`() {
+        val selection = Selection(setOf(a.app.key), games.id, hint = true)
+        assertEquals(selection, selection.keptIn(listOf(a, b), tags))
+        assertEquals(selection.copy(carriedTag = null), selection.keptIn(listOf(a, b), listOf(work)))
+    }
+
+    // Cancelling
+
+    @Test
+    fun `cancelling offers Undo from two apps`() {
+        assertEquals(false, offersReselect(Selection(emptySet())))
+        assertEquals(false, offersReselect(Selection(setOf(a.app.key))))
+        assertEquals(true, offersReselect(Selection(setOf(a.app.key, b.app.key))))
+    }
+
+    @Test
+    fun `a restored selection drops what's gone, and starts only with an app`() {
+        val cancelled = Selection(setOf(a.app.key, b.app.key), games.id)
+        assertEquals(cancelled, cancelled.restoredIn(listOf(a, b, c), tags))
+        assertEquals("no hint again", Selection(setOf(a.app.key)), cancelled.restoredIn(listOf(a, c), listOf(work)))
+        assertNull(cancelled.restoredIn(listOf(c), tags))
     }
 }

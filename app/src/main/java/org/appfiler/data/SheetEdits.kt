@@ -68,6 +68,14 @@ class SheetEdits private constructor(
         createdTags + touched.filter { tag -> apps.any { ((it to tag) in has) != hadAtOpening(it, tag) } }
 
     /**
+     * The tags every app has now and at least one didn't when the sheet
+     * opened, tapped or created here. A tag turned off and on again isn't
+     * added, nor is one created here and then turned off.
+     */
+    fun addedTags(): Set<Long> =
+        touched.filterTo(LinkedHashSet()) { tag -> chip(tag) == ChipState.ON && apps.any { !hadAtOpening(it, tag) } }
+
+    /**
      * One tap on a tag's chip. For one app it toggles. For a selection, a
      * mixed or off chip adds the tag to every app and an on chip removes it
      * from all of them; a chip that was mixed when the sheet opened cycles

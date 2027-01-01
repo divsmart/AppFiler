@@ -79,7 +79,16 @@ fun AppFilerApp(viewModel: MainViewModel) {
             )
         }
     }
-    UndoSnackbar(undo, snackbars, onUndo = viewModel::undo, onDismiss = viewModel::dismissUndo)
+    UndoSnackbar(
+        undo,
+        snackbars,
+        onUndo = { id ->
+            // A cancelled selection comes back on the list, so show it.
+            if (undo?.let { it.id == id && it.target is UndoTarget.Reselect } == true) screen = Screen.LIST
+            viewModel.undo(id)
+        },
+        onDismiss = viewModel::dismissUndo,
+    )
 }
 
 /**
@@ -94,8 +103,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val selected by viewModel.filter.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
-    val selectionHint by viewModel.selectionHint.collectAsStateWithLifecycle()
     val filter = resolveFilter(selected, state.tags)
+    val viewedTag = (filter as? Filter.Tag)?.let { f -> state.tags.firstOrNull { it.id == f.id } }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shown = when (filter) {
@@ -119,7 +128,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val rows = if (dragTag != null) reorder.order(shown.map { it.app.key }).mapNotNull(byKey::get) else shown
 
     // Back leaves multi-select before it leaves the app.
-    BackHandler(enabled = selection != null) { viewModel.endSelection() }
+    BackHandler(enabled = selection != null) { viewModel.cancelSelection() }
 
     Scaffold(
         topBar = {
@@ -134,9 +143,9 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                     )
                 } else {
                     SelectionTopBar(
-                        count = selecting.size,
-                        tag = (filter as? Filter.Tag)?.let { f -> state.tags.firstOrNull { it.id == f.id } },
-                        onClose = viewModel::endSelection,
+                        count = selecting.apps.size,
+                        tag = viewedTag,
+                        onCancel = viewModel::cancelSelection,
                         onSelectAll = { viewModel.selectAll(shown) },
                         onRemoveFromTag = viewModel::removeSelectionFromTag,
                     )
@@ -146,14 +155,24 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 }
             }
         },
-        // In multi-select, the next step sits at the bottom: "Tag 5 apps".
+        // In multi-select, the next step sits at the bottom: "Choose tags for 5
+        // apps", or "Add to Games" with a carried tag.
         // Otherwise an opaque strip under the navigation bar. Either way the
         // Scaffold's bottom padding keeps the last row clear of it, and puts
         // the snackbar above it.
         bottomBar = {
             val selecting = selection
             if (selecting != null) {
-                SelectionBottomBar(selecting.size, selectionHint, onTag = viewModel::openSelectionSheet)
+                SelectionBottomBar(
+                    count = selecting.apps.size,
+                    showHint = selecting.hint,
+                    carried = selecting.carriedTag?.let { id -> state.tags.firstOrNull { it.id == id } },
+                    canAdd = selecting.carriedTag?.let { id ->
+                        appsLackingTag(selecting.apps, state.apps, state.tagApps[id].orEmpty()).isNotEmpty()
+                    } == true,
+                    onAdd = viewModel::addCarriedTag,
+                    onChooseTags = viewModel::openSelectionSheet,
+                )
             } else {
                 NavigationBarBackground()
             }
@@ -182,7 +201,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                     item,
                     onOpen = { if (!open(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) } },
                     onLongPress = { viewModel.openSheet(item) },
-                    selected = selection?.let { item.app.key in it },
+                    tags = tagsOnRow(item, viewedTag),
+                    selected = selection?.let { item.app.key in it.apps },
                     onToggle = { viewModel.toggleSelected(item.app.key) },
                     actions = actions,
                     modifier = if (dragTag != null) {

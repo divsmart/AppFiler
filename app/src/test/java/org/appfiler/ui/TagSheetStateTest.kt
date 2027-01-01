@@ -2,6 +2,7 @@
 
 package org.appfiler.ui
 
+import org.appfiler.data.AppKey
 import org.appfiler.data.UndoAction
 import org.appfiler.tags.GraphemeCounter
 import org.appfiler.tags.TagNameResult
@@ -77,7 +78,7 @@ class TagSheetStateTest {
         val second = slot.offer(UndoMessage.SheetChanged("Camera", 2), otherUndo)
         assertEquals(second, slot.pending)
         assertNull("the replaced undo can't be taken any more", slot.take(first.id))
-        assertEquals(otherUndo, slot.take(second.id))
+        assertEquals(UndoTarget.Write(otherUndo), slot.take(second.id))
         assertNull(slot.pending)
     }
 
@@ -85,7 +86,7 @@ class TagSheetStateTest {
     fun `an undo is taken only once`() {
         val slot = UndoSlot()
         val pending = slot.offer(UndoMessage.SheetChanged("Signal", 1), someUndo)
-        assertEquals(someUndo, slot.take(pending.id))
+        assertEquals(UndoTarget.Write(someUndo), slot.take(pending.id))
         assertNull(slot.take(pending.id))
     }
 
@@ -132,6 +133,42 @@ class TagSheetStateTest {
         val second = slot.offer(UndoMessage.Moved("Music", 2), otherUndo)
         slot.dismiss(first.id)
         assertEquals(second, slot.pending)
-        assertEquals(otherUndo, slot.take(second.id))
+        assertEquals(UndoTarget.Write(otherUndo), slot.take(second.id))
+    }
+
+    // A cancelled selection in the slot
+
+    private val cancelled = Selection(setOf(AppKey("org.a", "a"), AppKey("org.b", "b")), carriedTag = 1)
+
+    @Test
+    fun `a cancelled selection replaces the pending undo, and comes back with its tag`() {
+        val slot = UndoSlot()
+        val sheet = slot.offer(UndoMessage.SheetChanged("Signal", 1), someUndo)
+        val offer = slot.offerReselect(cancelled)
+        assertEquals(UndoMessage.SelectionCancelled, offer.message)
+        assertNull(slot.take(sheet.id))
+        assertEquals(UndoTarget.Reselect(cancelled), slot.take(offer.id))
+    }
+
+    @Test
+    fun `a later write clears or replaces a cancelled selection`() {
+        val slot = UndoSlot()
+        val first = slot.offerReselect(cancelled)
+        slot.clear()
+        assertNull(slot.take(first.id))
+        val second = slot.offerReselect(cancelled)
+        slot.offer(UndoMessage.Moved("Games", 1), someUndo)
+        assertNull(slot.take(second.id))
+    }
+
+    @Test
+    fun `a new selection clears a cancelled one, but not the undo of a write`() {
+        val slot = UndoSlot()
+        slot.offerReselect(cancelled)
+        slot.clearReselect()
+        assertNull(slot.pending)
+        val write = slot.offer(UndoMessage.SheetChanged("Signal", 1), someUndo)
+        slot.clearReselect()
+        assertEquals(write, slot.pending)
     }
 }
