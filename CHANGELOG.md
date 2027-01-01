@@ -13,7 +13,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 - Tagging several apps at once. After you add a tag to an app, "Add more apps to Games" lets you pick others for the same tag.
 - Reordering tags, and the apps within a tag, by dragging or with "Move up" and "Move down".
 - Undo for tagging, moving and deleting, and for cancelling a selection of apps.
-- Light and dark themes that follow the system, with wallpaper colours on Android 12 and later.
+- AppFiler's own look: neutral greys with a bright green accent, the same on every phone. Light or dark follows the system.
 
 ### How your tags are kept
 - Updating, disabling or archiving an app keeps its tags.

@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -103,11 +102,12 @@ fun TagNameField(
             modifier = Modifier.weight(1f).focusRequester(focus),
         )
         if (inlineConfirm) {
-            TextButton(
+            TextAction(
+                confirmLabel,
                 onClick = { confirm() },
                 enabled = state.canConfirm,
                 modifier = Modifier.padding(start = 8.dp, top = 8.dp),
-            ) { Text(confirmLabel) }
+            )
         }
     }
 }

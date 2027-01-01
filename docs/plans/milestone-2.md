@@ -37,7 +37,7 @@ Answers to revision 2's questions:
 8. Room's generated schema file stays as it is, with no header and no sidecar file.
 9. The `.debug` application-ID suffix is approved.
 10. Current profile only, with no profile column.
-11. Wallpaper colours (dynamic colour) on Android 12+.
+11. ~~Wallpaper colours (dynamic colour) on Android 12+.~~ Replaced by the maintainer on 2027-01-01: AppFiler's own colours on every Android version (step 12c).
 
 ## 1. Getting the list of launchable apps, with no permissions
 
@@ -338,7 +338,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 
 **Accessibility (decision 7).**
 
-- **System theme.** Light or dark follows the system, as `MainActivity` already does. On Android 12+, the colours also follow the system's wallpaper colours (dynamic colour, answer 11). Android 8–11 use the default Material 3 schemes.
+- **System theme.** Light or dark follows the system, as `MainActivity` already does. The colours are AppFiler's own on every Android version, never the wallpaper's (DESIGN.md, "Look and feel"; step 12c).
 - **Font size.** All text uses the theme's typography in `sp`. No text sits in a fixed-height box. Rows grow, and chips wrap. Checked at the largest font size together with the largest display size.
 - **48dp touch targets.** Material 3 chips and buttons enforce this already. Custom clickable things (rows, drag handles, the hint's area) get `Modifier.minimumInteractiveComponentSize()`.
 - **TalkBack labels.**
@@ -608,7 +608,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
 
 - **Files:**
   - `MainActivity.kt`;
-  - `ui/theme/Theme.kt` (system light or dark, moved out of `MainActivity.kt`; dynamic colour on 12+);
+  - `ui/theme/Theme.kt` (system light or dark, moved out of `MainActivity.kt`; dynamic colour on 12+, removed in step 12c);
   - `ui/MainViewModel.kt`, `ui/AppListScreen.kt`, `ui/AppRow.kt`, `ui/IconCache.kt`;
   - `res/values/strings.xml` and `res/drawable/` icons.
   - It adds the `ON_START` refresh, the `LauncherApps` callback, the 5-second recheck (cancelled on `ON_STOP`), the failed-query message, the first-use hint, and tap to open.
@@ -666,7 +666,7 @@ This step pauses part-way. First the build changes alone: I show the classpath a
   - With a selection where some apps have a tag and some don't, tap the mixed chip three times: it goes on, off and back to mixed, and in that tag's view the apps are in their old order.
   - With TalkBack, "N selected" is announced and mixed chips read "partially checked".
   - Back leaves selection mode.
-- **Changed after step 12 (maintainer, 2026-12-30):** the "Tag 5 apps" button at the bottom replaces "Tag…" at the top, with the hint line while only one app is selected; closing the selection's sheet after a change ends multi-select; chips on a selected row get an outline; and an opaque strip under the navigation bar on the list and the Tags screen. JVM tests: when the hint shows, and the selection after the sheet closes. On the phone, with screenshots: light, dark and wallpaper colours, the largest font, gesture and three-button navigation, the last row clear of the bottom bar in both modes, and the snackbar above the button.
+- **Changed after step 12 (maintainer, 2026-12-30):** the "Tag 5 apps" button at the bottom replaces "Tag…" at the top, with the hint line while only one app is selected; closing the selection's sheet after a change ends multi-select; chips on a selected row get an outline; and an opaque strip under the navigation bar on the list and the Tags screen. JVM tests: when the hint shows, and the selection after the sheet closes. On the phone, with screenshots: light, dark and wallpaper colours (removed in step 12c), the largest font, gesture and three-button navigation, the last row clear of the bottom bar in both modes, and the snackbar above the button.
 - **Changed again by step 12a:** the button's label, ✕, and the carried tag.
 
 ### Step 11: Reordering through menus
@@ -723,6 +723,14 @@ Added by the maintainer on 2027-01-01, after a first-time user test. The rules a
   - With TalkBack: the hint is announced when multi-select starts, along with "1 selected", and the rows in a tag's view are read without that tag.
 
 **Step 12b, a beginner's guide,** comes later. It isn't designed here, and step 12a doesn't build any of it.
+
+### Step 12c: One look and feel
+
+Added by the maintainer on 2027-01-01. The rules are in DESIGN.md, "Look and feel". No new dependency or permission.
+
+- **Files:** `ui/theme/Theme.kt` (AppFiler's light and dark schemes, every role set; dynamic colour removed), `ui/Controls.kt` (the shared buttons and the shared hint), every screen that has a button or a hint, `res/values/colors.xml`, `res/values-night/colors.xml` and `themes.xml` (the window's background while AppFiler starts), `CLAUDE.md`, `CHANGELOG.md`.
+- **Tests:** JVM (`ThemeTest`), for both schemes: no role is bluish or left at a tinted Material default; backgrounds, sheets and bars are pure greys; text has a contrast of at least 4.5:1, and icons and outlines 3:1, on every surface they're used on.
+- **On the phone, with screenshots in light and dark:** the list, a tag view, the tag sheet, multi-select and the Tags screen, including the hints and a snackbar.
 
 ### Step 13: Final checks on the release APK
 

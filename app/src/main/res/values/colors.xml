@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- The window while AppFiler starts: the light theme's surface in Theme.kt. -->
+    <color name="window_background">#FAFAFA</color>
+</resources>

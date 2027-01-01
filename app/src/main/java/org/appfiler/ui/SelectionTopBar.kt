@@ -15,30 +15,20 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import org.appfiler.R
 import org.appfiler.data.AppKey
 import org.appfiler.data.TagEntity
@@ -138,9 +128,7 @@ fun SelectionTopBar(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterVertically)) {
-                Text(stringResource(R.string.cancel))
-            }
+            TextAction(stringResource(R.string.cancel), onCancel, Modifier.align(Alignment.CenterVertically))
             Text(
                 pluralStringResource(R.plurals.selection_count, count, count),
                 style = MaterialTheme.typography.titleLarge,
@@ -153,11 +141,9 @@ fun SelectionTopBar(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(onClick = onSelectAll) { Text(stringResource(R.string.select_all)) }
+            TextAction(stringResource(R.string.select_all), onSelectAll)
             if (tag != null) {
-                TextButton(onClick = { onRemoveFromTag(tag) }, enabled = count > 0) {
-                    Text(stringResource(R.string.remove_from_tag, tag.name))
-                }
+                TextAction(stringResource(R.string.remove_from_tag, tag.name), { onRemoveFromTag(tag) }, enabled = count > 0)
             }
         }
     }
@@ -191,52 +177,22 @@ fun SelectionBottomBar(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (showHint) {
-                SelectionHint(
+                Hint(
                     carried?.let { stringResource(R.string.selection_hint_tag, it.name) }
                         ?: stringResource(R.string.selection_hint),
+                    announce = true,
                 )
             }
             val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             if (carried != null) {
-                Button(onClick = onAdd, enabled = canAdd, modifier = wide) {
-                    Text(stringResource(R.string.add_to_tag, carried.name), textAlign = TextAlign.Center)
-                }
-                TextButton(onClick = onChooseTags, enabled = count > 0, modifier = wide) {
-                    Text(stringResource(R.string.choose_other_tags), textAlign = TextAlign.Center)
-                }
+                FilledAction(stringResource(R.string.add_to_tag, carried.name), onAdd, wide, enabled = canAdd)
+                TextAction(stringResource(R.string.choose_other_tags), onChooseTags, wide, enabled = count > 0)
             } else {
-                Button(onClick = onChooseTags, enabled = count > 0, modifier = wide) {
-                    Text(pluralStringResource(R.plurals.choose_tags, count, count), textAlign = TextAlign.Center)
-                }
+                FilledAction(pluralStringResource(R.plurals.choose_tags, count, count), onChooseTags, wide, enabled = count > 0)
             }
         }
     }
 }
-
-/**
- * The hint line, announced by TalkBack when it appears. A live region is
- * announced when it changes, not reliably when it's new on screen, so its
- * description is set a moment later, once the tag sheet has gone.
- */
-@Composable
-private fun SelectionHint(text: String) {
-    var announce by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(HINT_ANNOUNCE_DELAY_MS)
-        announce = true
-    }
-    Text(
-        text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-            if (announce) contentDescription = text
-        },
-    )
-}
-
-private const val HINT_ANNOUNCE_DELAY_MS = 500L
 
 /**
  * An opaque strip behind the system navigation bar, as a Scaffold's bottom

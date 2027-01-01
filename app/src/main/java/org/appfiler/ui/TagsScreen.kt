@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -92,7 +91,7 @@ fun TagsScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { creating = true }) { Text(stringResource(R.string.new_tag_button)) }
+            FloatingAction(stringResource(R.string.new_tag_button), onClick = { creating = true })
         },
         // Rows stop above the navigation bar, so its buttons stay readable.
         bottomBar = { NavigationBarBackground() },
@@ -108,12 +107,7 @@ fun TagsScreen(
         LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = content) {
             if (state.tags.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        stringResource(R.string.no_tags),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
+                    Hint(stringResource(R.string.no_tags), HintPadding)
                 }
             }
             itemsIndexed(tags, key = { _, it -> it.id }) { index, tag ->

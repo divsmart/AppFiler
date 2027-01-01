@@ -106,13 +106,32 @@ The aim: organizing should be close to effortless. The user should rarely have t
 
 **Accessible alternatives.** Every drag action has a menu equivalent for people who can't drag easily or use a screen reader. The tag sheet (on long-press) and the tag actions offer "Move up", "Move down", "Move to top" and "Move to bottom", and TalkBack offers the same as custom actions.
 
-**Accessibility.** AppFiler follows the system theme, light or dark, with the wallpaper colours on Android 12+, and the system font size, with nothing cut off at the largest size. Touch targets are at least 48dp. Every control has a TalkBack label, and a selection or a change is announced.
+**Accessibility.** AppFiler follows the system theme, light or dark, in its own colours (see "Look and feel"), and the system font size, with nothing cut off at the largest size. Touch targets are at least 48dp. Every control has a TalkBack label, and a selection or a change is announced.
 
 **User choices win.** Tags the user sets or removes by hand are never overridden by rules or categories. Each tag on an app records where it came from: user, rule or category.
 
 Drag-to-reorder must be built with what Compose provides, without adding a reordering library, in line with the dependency rule.
 
 Dragging an app onto a tag to file it isn't part of milestone 2. When it's built is still to be decided.
+
+## Look and feel
+
+Nothing in AppFiler should look as if it came from a different app. So its colours are its own, the same on every phone and every Android version, and never the wallpaper's (dynamic colour). Light or dark follows the system. Both schemes are in `ui/theme/Theme.kt` and set every colour role, so no Material default shows.
+
+- **Backgrounds, sheets and bars** are neutral greys with no tint: charcoal in dark, near-white in light.
+- **The accent** is `#79FF79`, with `#10240F` on it. Bright green is never text, or a lone icon, on a light background: there, `#10240F` takes its place.
+- **Filled buttons** are `#79FF79` with `#10240F` text in both themes, and stand out most on any screen.
+- **Text buttons** are `#10240F` in light and `#79FF79` in dark.
+- **Snackbar buttons** such as "Undo" take whichever of the two is readable there. A snackbar is dark in the light theme and light in the dark one, so that's `#79FF79` in light and `#10240F` in dark.
+- **Disabled buttons** are grey.
+- **Hints**, lines that say what to do or why a list is empty, have a `#79FF79` bar down the leading edge and text in the normal text colour. They have no fill or outline, so they don't look like buttons.
+- **"On" chips, the selected filter and selected rows** have a quiet green tint. A tick or a checkbox shows the state too, so it never depends on colour alone.
+- **Tags** are that same darker, quiet green by default: `#29422A` in dark, and its light counterpart `#D8F0D8` in light. When tag colours arrive in milestone 3, a tag without a chosen colour keeps it. `#79FF79` is never offered as a tag colour: it stays reserved for buttons, hints and the beginner's guide, along with the small control details below.
+- **Checkboxes, the text cursor and a focused field's outline** are `#10240F` in light and `#79FF79` in dark. Other outlines and icons are grey.
+- **Errors** are red, the one other colour.
+- **Contrast**, in both themes: at least 4.5:1 for text, and 3:1 for icons and for outlines that show a control or its state. A unit test checks the schemes.
+
+Every button and hint is one of the shared components in `ui/Controls.kt`, including the ones added later.
 
 ## Rule file format (draft)
 
@@ -138,7 +157,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
 
 1. **Skeleton.** Empty Compose app, final app ID, manifest with no permissions, release signing set up. Builds and installs.
 2. **App list and tags.** List launchable apps; create, rename, reorder and delete tags (including in place from the chip list); assign apps with tag chips and multi-select; drag to reorder; menu equivalents; undo; the first-use hint. The plan is `docs/plans/milestone-2.md`.
-3. **Widgets.** One widget type with optional tag tabs, opening apps in the order set in AppFiler. Starts with a throwaway test widget on the Pixel (scrolling tab column beside a scrolling grid).
+3. **Widgets, and tag colours.** One widget type with optional tag tabs, opening apps in the order set in AppFiler. An optional colour for each tag (see "Look and feel" for the default). Starts with a throwaway test widget on the Pixel (scrolling tab column beside a scrolling grid).
 4. **Inbox.** New-install detection and the "Other Apps" view, with suggested-tag chips.
 5. **Rules.** Rule file parsing, automatic tagging, Android-category fallback, the first-run summary, and offering to turn manual filing into rules.
 6. **Export and import.**
@@ -168,6 +187,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
   - **First use, tap and long-press, accessibility**: see "Interaction design".
   - **No F-Droid distribution.** AppFiler isn't distributed through F-Droid.
 - **2027-01-01: the tag carries into multi-select, and cancelling a selection can be undone.** A first-time user test showed that, after making a tag and selecting more apps, it wasn't clear which tag they would get, and that ✕ lost the selection. See "Interaction design", and step 12a in `docs/plans/milestone-2.md`.
+- **2027-01-01: AppFiler's own colours, not the wallpaper's.** This replaces the dynamic colour chosen on 2026-12-30, so that the whole app has one look. See "Look and feel".
 
 ## Release and signing
 

@@ -152,7 +152,7 @@ fun AppIcon(key: AppKey) {
 /**
  * A tag on a row. A selected row is tinted with the chips' own colour, so
  * there ([onHighlight]) a chip takes the page's colour and an outline, and
- * still reads as a chip, with any theme or wallpaper colours.
+ * still reads as a chip, in light and dark.
  */
 @Composable
 private fun TagChip(name: String, onHighlight: Boolean) {

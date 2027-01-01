@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import org.appfiler.R
@@ -186,7 +184,8 @@ fun TagSheet(
             // Not while a name is being typed: "Add" is the only button then,
             // so the name isn't lost by mistake.
             if (!creating) {
-                Button(
+                FilledAction(
+                    stringResource(R.string.done),
                     onClick = {
                         // Slides away as a swipe does, then closes the same way.
                         scope.launch { sheetState.hide() }
@@ -194,11 +193,8 @@ fun TagSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp)
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.done), textAlign = TextAlign.Center)
-                }
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+                )
             }
         }
     }

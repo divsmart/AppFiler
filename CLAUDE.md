@@ -80,6 +80,12 @@ or build services that download anything.
   hand. Never look for it, read it or ask for its password. The public SHA-256
   fingerprint is in `docs/DESIGN.md` ("Release and signing").
 
+## Look and feel
+
+- New buttons and hints use the shared components in `ui/Controls.kt`, and
+  every colour comes from AppFiler's own schemes in `ui/theme/Theme.kt`, never
+  the wallpaper (DESIGN.md, "Look and feel").
+
 ## Commits
 
 - Commit only when the maintainer asks, and show the diff first.

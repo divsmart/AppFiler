@@ -27,7 +27,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -139,7 +138,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 if (selecting == null) {
                     TopAppBar(
                         title = { Text(stringResource(R.string.app_name)) },
-                        actions = { TextButton(onClick = onOpenTags) { Text(stringResource(R.string.tags_button)) } },
+                        actions = { TextAction(stringResource(R.string.tags_button), onOpenTags) },
                     )
                 } else {
                     SelectionTopBar(
@@ -184,10 +183,10 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 item(key = "refresh-failed") { RefreshFailed(onRetry = viewModel::retry) }
             }
             if (showLongPressHint(filter, state.showHint, state.loaded, selecting = selection != null)) {
-                item(key = "hint") { Note(stringResource(R.string.hint_long_press)) }
+                item(key = "hint") { Hint(stringResource(R.string.hint_long_press), HintPadding) }
             }
             if (filter is Filter.Tag && shown.isEmpty()) {
-                item(key = "empty-tag") { Note(stringResource(R.string.empty_tag)) }
+                item(key = "empty-tag") { Hint(stringResource(R.string.empty_tag), HintPadding) }
             }
             itemsIndexed(rows, key = { _, it -> rowKey(it.app.key) }) { index, item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)
@@ -248,15 +247,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
 /** A row's key in the LazyColumn. Keys must be saveable, so it's a string. */
 private fun rowKey(key: AppKey): Any = "${key.packageName}/${key.activityName}"
 
-@Composable
-private fun Note(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-    )
-}
+/** A hint above the rows of a list. */
+internal val HintPadding = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
 
 /** "Couldn't read the list of apps", with "Try again". Announced by TalkBack when it appears. */
 @Composable
@@ -274,7 +266,7 @@ private fun RefreshFailed(onRetry: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
             )
-            TextButton(onClick = onRetry) { Text(stringResource(R.string.try_again)) }
+            TextAction(stringResource(R.string.try_again), onRetry)
         }
     }
 }
