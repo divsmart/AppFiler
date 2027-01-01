@@ -276,6 +276,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 - **TalkBack** announces a card when it appears, and reads it, then "Skip for now", then the control.
 - **Large text:** the cards on the list and in the sheet scroll with the rest, and step 3 scrolls into view when it appears. In multi-select the bottom bar takes at most half the screen while it has a card, and the card scrolls inside it, so the buttons and some apps stay in sight.
 - **Short screens** (under 480dp high, such as a phone held sideways): card 4 would be squashed to a sliver, so the one-line hint shows there instead. The step still counts when it's done.
+  In multi-select there, the top bar's "Cancel", count and actions share one line, and so do the hint and the buttons at the bottom, so at least two apps stay in sight at the normal font size. Whatever doesn't fit wraps onto another line. (Step 13.)
 
 **App list (home).**
 

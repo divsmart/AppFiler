@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.appfiler.R
 import org.appfiler.data.AppKey
@@ -115,6 +117,9 @@ fun Selection.restoredIn(apps: List<AppListItem>, tags: List<TagEntity>): Select
  * Not a TopAppBar, whose height is fixed: here everything wraps onto more
  * lines at large font sizes rather than being cut off. Tagging the selection
  * is at the bottom, [SelectionBottomBar].
+ *
+ * In a short window ([isShortWindow]) everything shares one line if it fits,
+ * to leave room for the apps.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -125,28 +130,37 @@ fun SelectionTopBar(
     onSelectAll: () -> Unit,
     onRemoveFromTag: (TagEntity) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).padding(horizontal = 8.dp)) {
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextAction(stringResource(R.string.cancel), onCancel, Modifier.align(Alignment.CenterVertically))
-            Text(
-                pluralStringResource(R.plurals.selection_count, count, count),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            )
+    val cancelAndCount: @Composable FlowRowScope.() -> Unit = {
+        TextAction(stringResource(R.string.cancel), onCancel, Modifier.align(Alignment.CenterVertically))
+        Text(
+            pluralStringResource(R.plurals.selection_count, count, count),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+    val actions: @Composable FlowRowScope.() -> Unit = {
+        TextAction(stringResource(R.string.select_all), onSelectAll)
+        if (tag != null) {
+            TextAction(stringResource(R.string.remove_from_tag, tag.name), { onRemoveFromTag(tag) }, enabled = count > 0)
         }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            TextAction(stringResource(R.string.select_all), onSelectAll)
-            if (tag != null) {
-                TextAction(stringResource(R.string.remove_from_tag, tag.name), { onRemoveFromTag(tag) }, enabled = count > 0)
+    }
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).padding(horizontal = 8.dp)) {
+        if (isShortWindow()) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                cancelAndCount()
+                actions()
             }
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) { cancelAndCount() }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) { actions() }
         }
     }
 }
@@ -159,6 +173,8 @@ fun SelectionTopBar(
  * nothing is selected. Above them, until a second app is selected, a line
  * says what to do. With a carried tag, step 4 of the guide takes that line's
  * place, if it's higher than [guideFinished] and the screen is tall enough.
+ * In a short window ([isShortWindow]) the line and the buttons sit side by
+ * side if they fit, to leave room for the apps.
  * The bar is opaque and reaches the bottom edge of the screen, under the navigation bar, so no row shows through or around it.
  * The Scaffold puts the snackbar above it.
  */
@@ -173,16 +189,53 @@ fun SelectionBottomBar(
     guideFinished: Int?,
     onSkipGuide: () -> Unit,
 ) {
-    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val short = isShortWindow()
     // On a phone held sideways, the card would be squashed to a sliver, so
     // the hint does its job there.
     val guide = guideCard(guideFinished, GuidePlace.Selecting(carried != null))
-        ?.takeIf { windowHeight >= MIN_HEIGHT_FOR_CARD }
+        ?.takeIf { !short }
     val entrance = rememberGuideEntrance(guide)
     // With the card, at most this much of the screen: the card scrolls if
     // it has to, so the buttons and some apps stay in sight.
-    val maxHeight = windowHeight * MAX_BAR_WITH_CARD
+    val maxHeight = windowHeight() * MAX_BAR_WITH_CARD
+    val hint: (@Composable () -> Unit)? = if (showHint && guideFinished != null) {
+        {
+            Hint(
+                carried?.let { stringResource(R.string.selection_hint_tag, it.name) }
+                    ?: stringResource(R.string.selection_hint),
+                announce = true,
+            )
+        }
+    } else {
+        null
+    }
+    // The main button, and "Choose other tags" if a tag is carried.
+    val mainAction: @Composable (Modifier) -> Unit = { modifier ->
+        if (carried != null) {
+            FilledAction(stringResource(R.string.add_to_tag, carried.name), onAdd, modifier, enabled = canAdd)
+        } else {
+            FilledAction(pluralStringResource(R.plurals.choose_tags, count, count), onChooseTags, modifier, enabled = count > 0)
+        }
+    }
+    val otherAction: @Composable (Modifier) -> Unit = { modifier ->
+        if (carried != null) TextAction(stringResource(R.string.choose_other_tags), onChooseTags, modifier, enabled = count > 0)
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        if (short) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                hint?.invoke()
+                mainAction(Modifier.weight(1f))
+                otherAction(Modifier.heightIn(min = 48.dp))
+            }
+            return@Surface
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -201,27 +254,28 @@ fun SelectionBottomBar(
                     arrowCentered = true,
                     scrolls = true,
                 )
-            } else if (showHint && guideFinished != null) {
-                Hint(
-                    carried?.let { stringResource(R.string.selection_hint_tag, it.name) }
-                        ?: stringResource(R.string.selection_hint),
-                    announce = true,
-                )
+            } else {
+                hint?.invoke()
             }
             val wide = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            if (carried != null) {
-                val ring = if (guide != null) Modifier.padding(vertical = 4.dp).guideRing(entrance) else Modifier
-                FilledAction(stringResource(R.string.add_to_tag, carried.name), onAdd, ring.then(wide), enabled = canAdd)
-                TextAction(stringResource(R.string.choose_other_tags), onChooseTags, wide, enabled = count > 0)
-            } else {
-                FilledAction(pluralStringResource(R.plurals.choose_tags, count, count), onChooseTags, wide, enabled = count > 0)
-            }
+            val ring = if (guide != null) Modifier.padding(vertical = 4.dp).guideRing(entrance) else Modifier
+            mainAction(ring.then(wide))
+            otherAction(wide)
         }
     }
 }
 
 private const val MAX_BAR_WITH_CARD = 0.5f
-private val MIN_HEIGHT_FOR_CARD = 480.dp
+
+/** Under this, multi-select's bars would leave no room for the apps. */
+private val SHORT_WINDOW = 480.dp
+
+@Composable
+private fun windowHeight(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+
+/** Whether the window is short, such as a phone held sideways. */
+@Composable
+private fun isShortWindow(): Boolean = windowHeight() < SHORT_WINDOW
 
 /**
  * An opaque strip behind the system navigation bar, as a Scaffold's bottom
