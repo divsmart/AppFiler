@@ -1,6 +1,6 @@
 # Milestone 3 plan: widgets and tag colours
 
-Status: **approved on 2027-01-01**, revision 4. Nothing is built. The maintainer accepted every recommended answer in §1, with additions (questions 1, 12 and 13), and asked for the "Untagged" filter. The widget test is complete, and its results are in §2.
+Status: **approved on 2027-01-01**, revision 5, with the points of a second review taken in during step 2. The maintainer accepted every recommended answer in §1, with additions (questions 1, 12 and 13), and asked for the "Untagged" filter. The widget test is complete, and its results are in §2.
 
 Milestone 3, from DESIGN.md "Build order": *One widget type with optional tag tabs, opening apps in the order set in AppFiler. An optional colour for each tag.*
 
@@ -86,14 +86,17 @@ The same screen, with "Save" instead of "Add widget". Three ways in:
 - **One tag:** the grid alone, with no title, so a small widget holds as many apps as possible.
 - **Several:** the tag column at the start edge and the grid beside it. Each scrolls by itself.
 - **Tapping a tag** shows its apps and is remembered for that widget. The column stays where it is, and the new grid starts at the top. The selected tag has a filled background and bold text, so it doesn't depend on colour.
-- **Default size** 4 × 3 cells. It can be resized both ways, down to one cell wide and two high. Android works out the number of icon columns from the width. AppFiler only chooses between the narrow and the wide layout, when Android says the size have changed.
+- **Default size** 4 × 3 cells. It can be resized both ways, down to one cell wide and two high. AppFiler works out the number of icon columns, and whether the tag column fits, again when Android says the size has changed.
 - **The tag column is at least 84dp wide.** Measured in Roboto, Android's usual font, "Favorites" in bold takes 50, 58 and 67dp at the widget's three text sizes (12, 14 and 16sp), and the margins take 14dp. So it fits on one line at all three, at the normal font size. From 280dp wide, the column takes 30% instead.
 - **A longer name wraps** onto a second line, then ends with "…".
 - **With a tag column, a widget needs 160dp:** the column, the margins and one column of 48dp icons. The smallest two-cell widget on the Pixel is 164dp, so it still fits there. Where cells are narrower, it needs three.
 - **With one tag, it can be one cell wide.** When several tags are ticked, the setup screen says: "To fit the tag names, this widget needs to be at least two or three squares wide. A widget with one tag can be smaller."
 - **Android sets one minimum for all of an app's widgets**, so AppFiler can't stop someone making one with several tags too narrow. It then shows the selected tag's apps without the column, and a line under them: "Make wider to see tags". Nothing is lost: widened again, the column is back.
-- **After a restart or a force stop,** the column scrolls to the selected tag, so it's in sight. To be verified in step 3: the test only showed the problem.
+- **After a restart or a force stop,** the column scrolls to the selected tag, so it's in sight. To be verified in step 3: the test only showed the problem. On Android 8 to 12 it starts at the top instead, which is accepted: a list that is still empty there ignores the request.
 - **Icons** are drawn at 48dp.
+- **Names break only at a space,** over two lines at most, for apps and for tags. A word that's too long stays on one line and ends with "…". AppFiler splits the name itself, into two texts of one line each, because Android would break a word in the middle. (Added after the phone test of step 2.)
+- **The columns of apps** are wide enough for an ordinary long name like "Accrescent" at the system's text size, even if that means one column fewer. So AppFiler sets their number, from the width that Android gives for the phone held upright.
+- **Every app is equally high,** with room for two lines of text. A grid in a widget takes a row's height from its last app alone, so a longer name elsewhere would touch the icon below.
 - **How many apps fit** is worked out at every redraw, from the display as it is then: half of Android's memory limit (6 bytes × its width × its height, in pixels), divided by the size of one icon at the current density. That's about 100 on the Pixel 8a, so your tag of 74 apps fits. A larger "Display size" setting makes icons bigger, so fewer fit. Half, because Android works its own limit out only once, when the phone starts, so after a change of resolution, or on a folding phone, it can be lower than the current display suggests. If an update is refused all the same, AppFiler tries again with half as many.
 - **When a tag has more,** the first ones in the tag's order show, and a line under the grid, always in sight, says "100 of 140 apps. See all". Tapping it opens that tag in AppFiler.
 - **Colours** are AppFiler's own, and follow light and dark by themselves, because they're resources that the launcher resolves. They go in `values/` and `values-night/`, and a test checks that they match `Theme.kt`, which stays the one source.
@@ -105,7 +108,7 @@ The widget's description file tells Android not to offer it there (`not_keyguard
 ### Filling the lists
 
 - **Android 12L (API 32) and later:** all the rows go with one full update (`RemoteCollectionItems`).
-- **Android 8 to 12 (API 26 to 31):** a `RemoteViewsService`. Up to Android 11 it's the only way. Android 12 has the newer one too, but AndroidX's own library avoids it there as inefficient. Each tag's grid has its own address, so it should start at the top; the tag column keeps one, so it should stay where it is. Scrolling may briefly show "Loading". Every redraw also tells Android that the lists have changed, or they'd keep their old rows. It's protected by Android's `BIND_REMOTEVIEWS`, which AppFiler requires of the caller and doesn't request, so the APK still lists no permission.
+- **Android 8 to 12 (API 26 to 31):** a `RemoteViewsService`. Up to Android 11 it's the only way. Android 12 has the newer one too, but AndroidX's own library avoids it there as inefficient. Each tag's grid has its own address, so it should start at the top; the tag column keeps one, so it should stay where it is. Scrolling may briefly show "Loading". Every redraw also tells Android that the lists have changed, or they'd keep their old rows, but only once the new rows have been read. The home screen can also ask for rows when AppFiler's process is new, or when its data can't be read. The service then gives the last good rows if they're still in memory, and otherwise one row, "Open AppFiler", which opens it. It catches every error, and never shows a tag as empty because a read failed. It's protected by Android's `BIND_REMOTEVIEWS`, which AppFiler requires of the caller and doesn't request, so the APK still lists no permission.
 - Both use the same code to build a row. `androidx.core:core-remoteviews` would hide the difference, but it's a new library.
 
 ### Opening apps
@@ -149,7 +152,7 @@ A newly installed app has no tag, so nothing is missing for it.
 
 **Two safeguards:**
 
-- If the query for apps fails, is empty or lacks AppFiler itself, the widget keeps what it shows. This is the list's own rule.
+- If the tags can't be read, or the query for apps fails, is empty or lacks AppFiler itself, AppFiler sends nothing, so the widget keeps what it shows. This is the list's own rule. It can't hold when the home screen has nothing to keep: when Android itself asked for the drawing, as after a restart, the widget says "Open AppFiler" instead. On Android 8 to 12, so does the list, unless its last rows are still in memory (§3).
 - The work runs off the main thread, within the time Android gives a receiver (about 10 seconds). Loading 74 icons from a cold start is timed in step 2.
 
 ## 5. When there's nothing to show
@@ -161,9 +164,10 @@ A newly installed app has no tag, so nothing is missing for it.
 | Its last tag is deleted | "Choose tags for this widget" | Its settings |
 | Never set up, or added by pinning and not yet filled | The same | Its settings |
 | Before the first drawing after a restart | "Loading…" | – |
+| The tags or apps can't be read, and there's nothing older to show | "Open AppFiler" | AppFiler |
 
 - **Undo of a deleted tag** brings it back in every widget that had it, and selects it again where it was selected.
-- **A damaged database:** the widget keeps what it shows and doesn't touch the file. AppFiler deals with it when it next opens (DESIGN.md, "A damaged database is kept"). Its new database knows no widgets, so each then shows "Choose tags for this widget".
+- **A damaged database** can be found by a redraw, by the setup screen or by a tap on a tag. None of them crashes, writes to the file, or says that there are no tags. (If a `-wal` file was left over, SQLite itself may write it into the database as the opening fails, as in milestone 2.) A redraw keeps what the widget shows, or says "Open AppFiler" as above. The setup screen says that the tags couldn't be read, with a button that opens AppFiler, and a tap on a tag says "Open AppFiler" in the widget. AppFiler deals with the damage when it next opens, also when only the widget's own tables are damaged (DESIGN.md, "A damaged database is kept"). Its new database knows no widgets, so each then shows "Choose tags for this widget".
 
 ## 6. How people find the widget
 
@@ -248,12 +252,12 @@ Estimated at 4,800 to 5,800 changed lines, with tests, this plan and Room's gene
 
 **Step 2: a widget with one tag**
 - Version 2 and its migration; the widget, its setup screen with a single choice of tag, the grid and opening apps.
-- *Tests:* the migration keeps every row; which apps show, and in what order; how many apps fit, for several display sizes and densities; a refused update is tried again with fewer; the "100 of 140" line; a bad widget number or a target that isn't a launcher activity is refused; the colours match `Theme.kt`. The built APK contains the lock screen setting.
+- *Tests:* the migration keeps every row; which apps show, and in what order; how many apps fit, for several display sizes and densities; a refused update is tried again with fewer; the "100 of 140" line; a bad widget number or a target that isn't a launcher activity is refused; the colours match `Theme.kt`; the setup screen with a damaged database, found at opening or while choosing; the service's rows when a read fails. The built APK contains the lock screen setting.
 - *On the phone:* update over your existing build: every tag is still there. Add a widget, choose a tag, scroll, open an app. With AppFiler open behind, tap an icon, then look at Back and Recents: AppFiler doesn't come forward. Cancel the setup: no widget is left. Try your largest tag, in light and dark. To see the "See all" line, I give you a debug build with a low limit.
 
 **Step 3: several tags**
 - Checkboxes in the setup screen, with the line about size, the tag column, the remembered tag.
-- *Tests:* the selected tag for each widget; falling back to the first; no column, 84dp or 30%, by width, on both sides of each limit; the row labels.
+- *Tests:* the selected tag for each widget; falling back to the first; no column, 84dp or 30%, by width, on both sides of each limit; a tap on a tag with a damaged database; the row labels.
 - *On the phone:* a widget with five tags beside one with a single tag. Tap through the tags, scroll both sides, resize to two cells wide: "Favorites" is whole, and a longer name has two lines. Then one cell wide, and back. Swipe sideways over each list: the home screen still turns its page. Switch between light and dark. Restart the phone: each widget is on the tag you left, and that tag is in sight, even the last of a long column.
 
 **Step 4: changing a widget**
@@ -272,7 +276,7 @@ Estimated at 4,800 to 5,800 changed lines, with tests, this plan and Room's gene
 - *On the phone:* clear the debug app's data and go from the first tag to a placed widget without being told how. Best tried by the same first-time tester.
 
 **Step 7: final checks for widgets**
-- No new feature. Largest font and display size, right-to-left, restart, AppFiler's own update, two copies, Android 8 in the emulator, once you've accepted its licence (answer 9), including reordered and removed apps; then the release checks of milestone 2's step 13: merged manifest, permissions, libraries, and network code.
+- No new feature. Largest font and display size, right-to-left, restart, AppFiler's own update, two copies, Android 8 in the emulator, once you've accepted its licence (answer 9), including reordered and removed apps, rows asked for by a new process, and a damaged database; then the release checks of milestone 2's step 13: merged manifest, permissions, libraries, and network code.
 - *On the phone:* a full pass on the release build, which you sign.
 
 ### Pull request 2: tag colours (about 1,800 lines)
@@ -316,5 +320,5 @@ Made in step 1's documentation commit, except where a step is named:
 - **DESIGN.md, "Hard constraints":** what a placed widget shows is given to the home-screen app.
 - **DESIGN.md, "Data model" and "Look and feel":** a widget's settings; the seven colours (step 8).
 - **README.md:** "with Favorites at the top" becomes "in the order you choose". Widgets move to "Working now" in step 7.
-- **CLAUDE.md:** the widget's colour resources mirror `Theme.kt` (step 2).
+- **CLAUDE.md:** the widget's colour resources mirror `Theme.kt` (step 2). The home-screen app is the one exception to "No data leaves the app" (step 2).
 - **Discussion #4:** a short reply about Favorites, posted by you, since it was promised there.

@@ -70,6 +70,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // The migration test builds an old database from its exported schema.
+    sourceSets {
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
+
     buildFeatures {
         compose = true
     }

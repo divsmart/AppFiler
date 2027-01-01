@@ -94,6 +94,19 @@ open class InstalledApps(context: Context) {
         return { launcherApps.unregisterCallback(callback) }
     }
 
+    /** Whether [key] is an activity with a launcher icon that can be opened now. */
+    fun isLaunchable(key: AppKey): Boolean = try {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(key.packageName)
+        val found = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
+        } else {
+            pm.queryIntentActivities(intent, 0)
+        }
+        found.any { it.activityInfo.name == key.activityName }
+    } catch (e: Exception) {
+        false
+    }
+
     /** The icon of one launcher activity, or the system's default icon if it can't be read. */
     open fun icon(key: AppKey): Drawable = try {
         pm.getActivityIcon(ComponentName(key.packageName, key.activityName))

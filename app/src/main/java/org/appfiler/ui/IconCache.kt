@@ -33,18 +33,7 @@ class IconCache internal constructor(context: Context, private val apps: Install
     fun peek(app: LaunchableApp): ImageBitmap? = icons[app.key]?.takeIf { it.installPath == app.installPath }?.icon
 
     suspend fun load(app: LaunchableApp): ImageBitmap = peek(app) ?: withContext(Dispatchers.IO) {
-        draw(apps.icon(app.key)).asImageBitmap().also { icons[app.key] = Loaded(app.installPath, it) }
-    }
-
-    // Lint suggests core-ktx's toBitmap(). core-ktx isn't among the
-    // dependencies the plan lets the code call (docs/plans/milestone-2.md, §7),
-    // and these four lines do the same.
-    @SuppressLint("UseKtx")
-    private fun draw(icon: Drawable): Bitmap {
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        icon.setBounds(0, 0, sizePx, sizePx)
-        icon.draw(Canvas(bitmap))
-        return bitmap
+        drawIcon(apps.icon(app.key), sizePx).asImageBitmap().also { icons[app.key] = Loaded(app.installPath, it) }
     }
 
     companion object {
@@ -59,4 +48,16 @@ class IconCache internal constructor(context: Context, private val apps: Install
                 instance ?: IconCache(context.applicationContext).also { instance = it }
             }
     }
+}
+
+// Lint suggests core-ktx's toBitmap(). core-ktx isn't among the dependencies
+// the plan lets the code call (docs/plans/milestone-2.md, §7), and these four
+// lines do the same.
+/** An icon as a square picture, for the list and for widgets. */
+@SuppressLint("UseKtx")
+internal fun drawIcon(icon: Drawable, sizePx: Int): Bitmap {
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    icon.setBounds(0, 0, sizePx, sizePx)
+    icon.draw(Canvas(bitmap))
+    return bitmap
 }

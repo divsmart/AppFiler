@@ -2,16 +2,13 @@
 
 package org.appfiler.ui
 
-import android.content.ActivityNotFoundException
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.activity.compose.BackHandler
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.appfiler.R
+import org.appfiler.apps.openApp
 import org.appfiler.data.AppKey
 import org.appfiler.data.ChipState
 import org.appfiler.data.Positions
@@ -69,6 +67,14 @@ fun AppFilerApp(viewModel: MainViewModel) {
     LaunchedEffect(tagsLost) {
         if (tagsLost != null && !tagsLostShown) screen = Screen.LIST
         tagsLostShown = tagsLost != null
+    }
+
+    // The widget asked for a tag's view, which is on the list.
+    val tagOpened by viewModel.tagOpened.collectAsStateWithLifecycle()
+    var tagOpenedShown by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(tagOpened) {
+        if (tagOpened > 0 && tagOpened != tagOpenedShown) screen = Screen.LIST
+        tagOpenedShown = tagOpened
     }
 
     when (screen) {
@@ -261,7 +267,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 }
                 AppRow(
                     item,
-                    onOpen = { if (!open(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) } },
+                    onOpen = { if (!openApp(context, item.app.key)) scope.launch { snackbars.showSnackbar(failed) } },
                     onLongPress = { viewModel.openSheet(item) },
                     tags = tagsOnRow(item, viewedTag),
                     selected = selection?.let { item.app.key in it.apps },
@@ -356,21 +362,5 @@ private fun RefreshFailed(onRetry: () -> Unit) {
             )
             TextAction(stringResource(R.string.try_again), onRetry)
         }
-    }
-}
-
-/** Opens an app's launcher activity, as a launcher would. Returns false if it couldn't. */
-private fun open(context: Context, key: AppKey): Boolean {
-    val intent = Intent(Intent.ACTION_MAIN)
-        .addCategory(Intent.CATEGORY_LAUNCHER)
-        .setComponent(ComponentName(key.packageName, key.activityName))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-    return try {
-        context.startActivity(intent)
-        true
-    } catch (e: ActivityNotFoundException) {
-        false
-    } catch (e: SecurityException) {
-        false
     }
 }

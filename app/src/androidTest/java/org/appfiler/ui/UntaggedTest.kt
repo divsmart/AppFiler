@@ -162,6 +162,24 @@ class UntaggedTest {
         assertEquals(Filter.Tag(games), vm.filter.value)
     }
 
+    /** "See all" in a widget can start AppFiler, before the tags are loaded. */
+    @Test
+    fun aWidgetOpensItsTagBeforeAndAfterTheListIsLoaded() {
+        onMain { vm.onStop() }
+        onMain {
+            vm = MainViewModel(app, SavedStateHandle(), installed)
+            vm.openTag(games)
+            vm.onStart()
+        }
+        waitFor("the list of apps") { vm.state.value.loaded }
+        instrumentation.waitForIdleSync()
+        assertEquals(Filter.Tag(games), vm.filter.value)
+        assertEquals("the list is shown", 1, vm.tagOpened.value)
+        onMain { vm.openTag(games + 1) }
+        onMain { vm.retry() }
+        waitFor("All, for a tag that has gone") { vm.filter.value == Filter.All }
+    }
+
     @Test
     fun deletingTheLastTagGoesBackToAll() {
         onMain {

@@ -3,4 +3,10 @@
 <resources>
     <!-- The window while AppFiler starts: the dark theme's surface in Theme.kt. -->
     <color name="window_background">#1A1A1A</color>
+
+    <!-- The widget, drawn by the home-screen app, which can't read Theme.kt: copies
+         of the dark theme's surfaceContainer, onSurface and primary. A test checks them. -->
+    <color name="widget_background">#242424</color>
+    <color name="widget_text">#E8E8E8</color>
+    <color name="widget_action">#79FF79</color>
 </resources>

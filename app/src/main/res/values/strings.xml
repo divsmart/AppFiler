@@ -157,6 +157,30 @@
         <item quantity="other">Moved %1$s to position %2$d and changed %3$d tags</item>
     </plurals>
 
+    <!-- The widget. -->
+    <string name="widget_loading">Loading…</string>
+    <!-- Instead of apps, in a widget without a tag. A tap opens its settings. -->
+    <string name="widget_choose_tag">Choose a tag for this widget</string>
+    <!-- Instead of apps, when the tags can't be read. A tap opens AppFiler, which says what happened. -->
+    <string name="widget_open_appfiler">Open AppFiler</string>
+    <!-- Instead of apps: "No apps in Games". A tap opens that tag in AppFiler. -->
+    <string name="widget_no_apps">No apps in %1$s</string>
+    <!-- Under the apps, when a tag has more than a widget can hold: "100 of 140 apps. See all". A tap opens that tag in AppFiler. -->
+    <plurals name="widget_more">
+        <item quantity="one">%1$d of %2$d app. See all</item>
+        <item quantity="other">%1$d of %2$d apps. See all</item>
+    </plurals>
+
+    <!-- The widget's setup screen. -->
+    <string name="widget_setup_title">Choose a tag</string>
+    <string name="widget_setup_who_sees">Your home screen app can see the tags and apps in this widget.</string>
+    <string name="widget_setup_add">Add widget</string>
+    <!-- Instead of that, for a widget already on the home screen. -->
+    <string name="widget_setup_save">Save</string>
+    <string name="widget_setup_no_tags">You have no tags yet. Make one in AppFiler, then add the widget again.</string>
+    <string name="widget_setup_failed">Your tags couldn\'t be read. Open AppFiler to see why.</string>
+    <string name="widget_setup_open">Open AppFiler</string>
+
     <!-- The list couldn't be read. Stored tags are untouched. -->
     <string name="refresh_failed">Couldn\'t read the list of apps</string>
     <string name="try_again">Try again</string>

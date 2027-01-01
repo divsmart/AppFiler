@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <!-- Android 12 and later have their own, in values-v31. -->
+    <dimen name="widget_corner">16dp</dimen>
+</resources>

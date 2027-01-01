@@ -4,6 +4,7 @@ package org.appfiler.ui
 
 import android.app.Application
 import android.database.sqlite.SQLiteConstraintException
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -37,6 +38,7 @@ import org.appfiler.data.Move
 import org.appfiler.data.SheetEdits
 import org.appfiler.data.TagEntity
 import org.appfiler.data.TagRepository
+import org.appfiler.data.WidgetRepository
 import org.appfiler.data.UndoAction
 import org.appfiler.tags.TagNameResult
 import java.text.Collator
@@ -186,6 +188,8 @@ class MainViewModel internal constructor(
      */
     private suspend fun <T> withTags(block: suspend CoroutineScope.() -> T): T = withContext(worker) {
         try {
+            // A widget may have found damage that this block wouldn't meet.
+            if (database.foundDamaged) throw SQLiteDatabaseCorruptException("Found damaged by a widget")
             block()
         } catch (e: Exception) {
             if (e is CancellationException || !database.isDamaged(e)) throw e
@@ -351,6 +355,7 @@ class MainViewModel internal constructor(
     private fun buildState(): AppListState {
         val tags = repository.tags()
         val assignments = repository.assignments()
+        WidgetRepository(database).check()
         val tagNames = tagNamesByApp(tags, assignments)
         database.proven()
         val apps = sortApps(lastApps, Collator.getInstance()).map { AppListItem(it, tagNames[it.key].orEmpty()) }
@@ -396,6 +401,20 @@ class MainViewModel internal constructor(
 
     fun selectFilter(filter: Filter) {
         setFilter(resolveFilter(filter, _state.value.tags))
+    }
+
+    private val _tagOpened = MutableStateFlow(0)
+    /** How many times [openTag] was called. Each one shows the list. */
+    val tagOpened: StateFlow<Int> = _tagOpened.asStateFlow()
+
+    /**
+     * "See all" in a widget: shows that tag's view. The tags may not be loaded
+     * yet, so a tag that has gone falls back to All only when they are.
+     */
+    fun openTag(tagId: Long) {
+        closeSheet()
+        setFilter(Filter.Tag(tagId))
+        _tagOpened.update { it + 1 }
     }
 
     private fun savedFilter(): Filter = when {

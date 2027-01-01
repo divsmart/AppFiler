@@ -9,23 +9,35 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import java.io.File
 
 /**
- * Schema version 1, frozen once milestone 2 merges. Every later change is a
- * new version with a Migration and a test that existing tags survive it.
+ * Version 1 is milestone 2's, and frozen. Version 2 adds the widgets. Every
+ * later change is a new version with a Migration and a test that existing tags
+ * survive it. A migration may run from the widget, before anyone opens AppFiler.
  * fallbackToDestructiveMigration is never used, in any build type.
  *
  * The exported schema is in app/schemas/ and is committed.
  */
 @Database(
-    entities = [TagEntity::class, AppTagEntity::class, AppTagRemovedEntity::class, OtherStorageEntity::class],
-    version = 1,
+    entities = [
+        TagEntity::class,
+        AppTagEntity::class,
+        AppTagRemovedEntity::class,
+        OtherStorageEntity::class,
+        WidgetEntity::class,
+        WidgetTagEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
-@TypeConverters(TagSourceConverter::class)
+@TypeConverters(TagSourceConverter::class, WidgetTextSizeConverter::class)
 abstract class AppFilerDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
+
+    abstract fun widgetDao(): WidgetDao
 
     /** SQLite reported damage, whatever exception then reached AppFiler. */
     @Volatile
@@ -51,6 +63,24 @@ abstract class AppFilerDatabase : RoomDatabase() {
      */
     fun isDamaged(failure: Throwable): Boolean = reportedDamaged || reportsDamage(failure)
 
+    /** SQLite has found this database damaged. MainViewModel then sets it aside, even if what it reads itself is fine. */
+    val foundDamaged: Boolean get() = reportedDamaged
+
+    /**
+     * For the widgets, which find damage but never deal with it. Notes damage
+     * that [block] meets, and once it's known, never touches the file again:
+     * it's kept as it is until AppFiler is opened and sets it aside.
+     */
+    fun <T> unlessDamaged(block: () -> T): T {
+        if (reportedDamaged) throw SQLiteDatabaseCorruptException("Already found damaged")
+        try {
+            return block()
+        } catch (e: Exception) {
+            if (isDamaged(e)) reportedDamaged = true
+            throw e
+        }
+    }
+
     private fun reportsDamage(failure: Throwable): Boolean =
         generateSequence(failure) { it.cause }.take(MAX_CAUSES).any { e ->
             e is SQLiteDatabaseCorruptException || e.suppressed.any { it is SQLiteDatabaseCorruptException }
@@ -59,6 +89,23 @@ abstract class AppFilerDatabase : RoomDatabase() {
     companion object {
         private const val NAME = "appfiler.db"
         private const val MAX_CAUSES = 20
+
+        /** Adds the widget tables, and touches nothing else. The SQL is Room's own, from app/schemas/…/2.json. */
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `widget` (`widget_id` INTEGER NOT NULL, `selected_tag_id` INTEGER, " +
+                        "`text_size` TEXT NOT NULL, `show_names` INTEGER NOT NULL, PRIMARY KEY(`widget_id`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `widget_tag` (`widget_id` INTEGER NOT NULL, `tag_id` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`widget_id`, `tag_id`), " +
+                        "FOREIGN KEY(`widget_id`) REFERENCES `widget`(`widget_id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                        "FOREIGN KEY(`tag_id`) REFERENCES `tag`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_widget_tag_tag_id` ON `widget_tag` (`tag_id`)")
+            }
+        }
 
         @Volatile
         private var instance: AppFilerDatabase? = null
@@ -124,6 +171,7 @@ abstract class AppFilerDatabase : RoomDatabase() {
             val factory = KeepDamagedFactory { database.reportedDamaged = true }
             database = Room.databaseBuilder(context.applicationContext, AppFilerDatabase::class.java, NAME)
                 .openHelperFactory(factory)
+                .addMigrations(MIGRATION_1_2)
                 .build()
             return database
         }

@@ -25,7 +25,9 @@ file must be updated to match.
   `res/xml/data_extraction_rules.xml` must keep excluding every domain from
   both `<cloud-backup>` and `<device-transfer>`.
 - **No data leaves the app** except through an export the user starts and saves
-  through the system file picker.
+  through the system file picker. The one exception: the home-screen app receives
+  what a widget shows (tag names, app names and icons), once the person has
+  placed it.
 
 If a feature seems to need breaking one of these, stop and ask. Don't look for
 a workaround.
