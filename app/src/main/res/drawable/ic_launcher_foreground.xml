@@ -1,13 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- A simple tag shape, inside the 66dp safe zone of the 108dp canvas. -->
+<!-- AppFiler's folder of apps, scaled to fit the 66dp safe zone of the
+     108dp canvas. The path is drawn on the original 1024px artwork. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M36,38h22l16,16l-16,16h-22z M40,54a4,4 0,1 0,8 0a4,4 0,1 0,-8 0z" />
+    <group
+        android:scaleX="0.0907"
+        android:scaleY="0.0907"
+        android:translateX="7.562"
+        android:translateY="7.562">
+        <path
+            android:fillColor="#FF79FF79"
+            android:fillType="evenOdd"
+            android:pathData="M225,325.5Q225,303.5 247,303.5H418Q429,303.5 437,311.5L489.5,373H777Q799,373 799,395V698.5Q799,720.5 777,720.5H247Q225,720.5 225,698.5Z M408,442.5h68.5q18,0 18,18v68.5q0,18 -18,18h-68.5q-18,0 -18,-18v-68.5q0,-18 18,-18z M408,581h68.5q18,0 18,18v68.5q0,18 -18,18h-68.5q-18,0 -18,-18v-68.5q0,-18 18,-18z M547.5,442.5h68.5q18,0 18,18v68.5q0,18 -18,18h-68.5q-18,0 -18,-18v-68.5q0,-18 18,-18z M547.5,581h68.5q18,0 18,18v68.5q0,18 -18,18h-68.5q-18,0 -18,-18v-68.5q0,-18 18,-18z" />
+    </group>
 </vector>

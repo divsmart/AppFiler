@@ -2,4 +2,158 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <string name="app_name" translatable="false">AppFiler</string>
+
+    <!-- First use: shown above the list while no app has a tag. -->
+    <string name="hint_long_press">Long-press an app to tag it.</string>
+    <!-- The same when TalkBack is on. "Actions" is the name of an item in TalkBack's own menu, and "Tag" is tag_action. -->
+    <string name="hint_long_press_talkback">To tag an app, open the TalkBack menu on it (swipe down then right), then choose Actions, then Tag.</string>
+
+    <!-- The beginner's guide: four cards, each just above the control it points at.
+         %1$s is the tag's name, except in guide_step and guide_card_description. -->
+    <string name="guide_hold">Press and hold an app</string>
+    <!-- Instead of that, when TalkBack is on: a title, and how to do it (no full stop at the end). -->
+    <string name="guide_hold_talkback">Tag an app</string>
+    <string name="guide_hold_talkback_how">Open the TalkBack menu on an app (swipe down then right), then choose Actions, then Tag</string>
+    <string name="guide_first_tag">Make your first tag</string>
+    <string name="guide_first_tag_example">For example, Games</string>
+    <string name="guide_choose_tag">Tap a tag, or make a new one</string>
+    <string name="guide_more_apps">Put more apps in %1$s</string>
+    <string name="guide_add_to_tag">Tap apps, then Add to %1$s</string>
+    <!-- "1 of 4". -->
+    <string name="guide_step">%1$d of %2$d</string>
+    <!-- TalkBack reads a card as one item: "Press and hold an app. 1 of 4." -->
+    <string name="guide_card_description">%1$s. %2$s.</string>
+    <string name="guide_skip">Skip for now</string>
+    <!-- TalkBack label of the "?" button, which starts the guide again. -->
+    <string name="guide_show">Show the guide</string>
+
+    <!-- TalkBack reads an app row with tags as one item: "Signal. Tags: Chat, Work." -->
+    <string name="app_row_with_tags">%1$s. Tags: %2$s.</string>
+    <!-- TalkBack: "Double-tap to open". -->
+    <string name="open_app">open</string>
+    <string name="open_app_failed">Couldn\'t open %1$s</string>
+    <!-- TalkBack: "Double-tap and hold to tag". -->
+    <string name="tag_app">tag</string>
+    <!-- In TalkBack's list of actions for an app row: opens the tag sheet. -->
+    <string name="tag_action">Tag</string>
+
+    <!-- The tag sheet. -->
+    <string name="sheet_instructions">Tap a tag to add or remove it.</string>
+    <string name="new_tag">+ New tag</string>
+    <!-- The button at the bottom of the tag sheet, which closes it. Every tap was already saved. -->
+    <string name="done">Done</string>
+    <string name="tag_name_label">Tag name</string>
+    <string name="add_tag">Add</string>
+    <plurals name="tag_name_too_long">
+        <item quantity="one">%1$d character at most</item>
+        <item quantity="other">%1$d characters at most</item>
+    </plurals>
+    <string name="tag_name_duplicate">A tag with this name already exists</string>
+    <string name="tag_name_forbidden">Tag names can\'t contain line breaks or control characters</string>
+    <string name="select_more_apps">Select more apps</string>
+    <!-- Instead of "Select more apps", when one tag was just added to the app: "Add more apps to Games". -->
+    <string name="add_more_apps_to_tag">Add more apps to %1$s</string>
+    <!-- The tag sheet's title for a selection: "5 apps selected". -->
+    <plurals name="apps_selected">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
+
+    <!-- Multi-select. The count is announced by TalkBack when it changes. -->
+    <plurals name="selection_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <!-- The button at the bottom in multi-select, which opens the tag sheet for the selection. -->
+    <plurals name="choose_tags">
+        <item quantity="one">Choose tags for %1$d app</item>
+        <item quantity="other">Choose tags for %1$d apps</item>
+    </plurals>
+    <!-- Above that button, while only the first app is selected. -->
+    <string name="selection_hint">Tap the apps you want to tag.</string>
+    <!-- Instead of those, when a tag is carried over from the app's tag sheet:
+         "Add to Games", and under it a button that opens the tag sheet. -->
+    <string name="add_to_tag">Add to %1$s</string>
+    <string name="choose_other_tags">Choose other tags</string>
+    <string name="selection_hint_tag">Tap the apps to add to %1$s.</string>
+    <string name="select_all">Select all</string>
+    <!-- In a tag view: "Remove from Games". -->
+    <string name="remove_from_tag">Remove from %1$s</string>
+    <!-- TalkBack, on a row in multi-select: "Double-tap to select". -->
+    <string name="select_app">select</string>
+    <string name="deselect_app">deselect</string>
+
+    <!-- Undo, after the tag sheet closes: "Signal: 2 tags changed". -->
+    <plurals name="sheet_changed">
+        <item quantity="one">%1$s: %2$d tag changed</item>
+        <item quantity="other">%1$s: %2$d tags changed</item>
+    </plurals>
+    <!-- Undo, after the tag sheet for a selection closes: "5 apps: 2 tags changed". -->
+    <plurals name="apps_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="undo">Undo</string>
+    <!-- Undo, after "Remove from Games" in multi-select: "Removed Games from 5 apps". -->
+    <plurals name="removed_from_tag">
+        <item quantity="one">Removed %1$s from %2$d app</item>
+        <item quantity="other">Removed %1$s from %2$d apps</item>
+    </plurals>
+    <!-- Undo, after "Add to Games" in multi-select: "Added Games to 3 apps". -->
+    <plurals name="added_to_tag">
+        <item quantity="one">Added %1$s to %2$d app</item>
+        <item quantity="other">Added %1$s to %2$d apps</item>
+    </plurals>
+    <!-- Undo, after Cancel or Back in multi-select: brings the selection back. -->
+    <string name="selection_cancelled">Selection cancelled</string>
+    <!-- Undo, after deleting a tag: "Deleted Games (12 apps)". -->
+    <plurals name="tag_deleted">
+        <item quantity="one">Deleted %1$s (%2$d app)</item>
+        <item quantity="other">Deleted %1$s (%2$d apps)</item>
+    </plurals>
+
+    <!-- The filter row and tag views. -->
+    <string name="filter_all">All</string>
+    <string name="empty_tag">No apps have this tag yet. Long-press an app in All to add it.</string>
+    <!-- The same when TalkBack is on. -->
+    <string name="empty_tag_talkback">No apps have this tag yet. In All, open the TalkBack menu on an app (swipe down then right), then choose Actions, then Tag.</string>
+
+    <!-- The Tags screen. -->
+    <string name="tags_button">Tags</string>
+    <string name="tags_title">Tags</string>
+    <string name="back">Back</string>
+    <string name="no_tags">No tags yet.</string>
+    <string name="new_tag_button">New tag</string>
+    <plurals name="tag_app_count">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="rename">Rename</string>
+    <string name="delete">Delete</string>
+    <string name="rename_title">Rename tag</string>
+    <string name="new_tag_title">New tag</string>
+    <string name="create">Create</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Reordering by menu, in the sheets and as TalkBack actions on a row. -->
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="move_to_top">Move to top</string>
+    <string name="move_to_bottom">Move to bottom</string>
+    <!-- TalkBack label of the drag handle on a row in a tag view or the Tags
+         screen: "Reorder Signal". Its actions offer the moves above. -->
+    <string name="reorder_handle">Reorder %1$s</string>
+    <!-- Undo, after a move; TalkBack announces it: "Moved Signal to position 2". -->
+    <string name="moved_to_position">Moved %1$s to position %2$d</string>
+    <!-- Undo, after a Move from a tag sheet where tags were also changed. One
+         Undo reverses both, so the message names both: "Moved Signal to
+         position 2 and changed 1 tag". -->
+    <plurals name="moved_and_tags_changed">
+        <item quantity="one">Moved %1$s to position %2$d and changed %3$d tag</item>
+        <item quantity="other">Moved %1$s to position %2$d and changed %3$d tags</item>
+    </plurals>
+
+    <!-- The list couldn't be read. Stored tags are untouched. -->
+    <string name="refresh_failed">Couldn\'t read the list of apps</string>
+    <string name="try_again">Try again</string>
 </resources>

@@ -6,40 +6,33 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.activity.viewModels
+import org.appfiler.ui.AppFilerApp
+import org.appfiler.ui.MainViewModel
+import org.appfiler.ui.theme.AppFilerTheme
 
 class MainActivity : ComponentActivity() {
+    private val viewModel: MainViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             AppFilerTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {}
+                AppFilerApp(viewModel)
             }
         }
     }
-}
 
-@Composable
-fun AppFilerTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme(),
-        content = content,
-    )
-}
+    // The list is refreshed every time AppFiler comes to the front, and kept
+    // current only while it's on screen. Nothing runs in the background.
+    override fun onStart() {
+        super.onStart()
+        viewModel.onStart()
+    }
 
-@Preview
-@Composable
-private fun EmptyScreenPreview() {
-    AppFilerTheme {
-        Surface(modifier = Modifier.fillMaxSize()) {}
+    override fun onStop() {
+        viewModel.onStop()
+        super.onStop()
     }
 }

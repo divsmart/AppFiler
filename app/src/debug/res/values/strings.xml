@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Debug builds install beside the real AppFiler, so they need a name that tells them apart. -->
+<resources>
+    <string name="app_name" translatable="false">AppFiler debug</string>
+</resources>

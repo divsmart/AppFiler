@@ -19,6 +19,18 @@
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         tools:node="remove" />
 
+    <!--
+        App discovery: on Android 11+, this makes exactly the apps with a
+        launcher icon visible to AppFiler, and nothing else. It replaces any
+        need for QUERY_ALL_PACKAGES, which AppFiler never requests.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -28,6 +40,16 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppFiler"
         tools:targetApi="31">
+
+        <!--
+            Room declares this service for multi-instance invalidation, which
+            keeps several processes' views of one database in step. AppFiler
+            has one process and never calls enableMultiInstanceInvalidation(),
+            so remove it.
+        -->
+        <service
+            android:name="androidx.room.MultiInstanceInvalidationService"
+            tools:node="remove" />
 
         <activity
             android:name=".MainActivity"
