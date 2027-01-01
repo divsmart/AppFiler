@@ -283,6 +283,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 - A top bar with a "Tags" button.
 - Under it, a row of filter chips: **All**, then each tag in order. The row appears once the first tag exists.
 - **All**: every launchable app, alphabetical. Each row shows the icon, the name and the app's tags as small chips, which wrap onto a second line rather than being cut off.
+- Each view, All or a tag's, opens at its first app. (Step 13.)
 - **A tag selected**: that tag's apps in their custom order, each with a **drag handle** to reorder. The rows don't repeat that tag, only the app's other tags, in multi-select too. (Step 12a.)
 - **Tap a row**: opens the app (answer 4).
 - **Long-press a row**: opens the **tag sheet** for that app. **Tagging an app takes two taps**: long-press, then tap the tag.
@@ -799,6 +800,37 @@ No new code. Any fix this step turns up is its own commit, with its own diff for
      - in a tag view, disable `org.appfiler.testapp` (`adb shell pm disable-user`), drag other apps past its slot, then enable it again: it is back in its old place.
 
    The release-over-release check uses builds you sign by hand.
+
+**Results (2027-01-01, on the Pixel, Android 17).** Everything that doesn't need the maintainer's hands has been run, on the build with the two fixes below.
+
+- **Points 1 to 7: passed.**
+  - 1: 147 JVM tests and 69 instrumented tests, none failed. Lint has the same single warning as the baseline (`ObsoleteSdkInt`).
+  - 2 to 4: as described above.
+  - 5: the only difference is `<queries>`.
+  - 6: only the artifacts in §7: Room, androidx.sqlite, and `annotation-experimental` 1.4.1 → 1.5.0.
+  - 7: 0 network references, the same as the baseline.
+- **The §2 table**, with `org.appfiler.testapp` in the middle of a tag of 74 apps:
+
+  | Case | Result |
+  |---|---|
+  | Update, AppFiler closed | Passed: same tags, same position |
+  | Update, AppFiler on screen, in All and in the tag's view | Passed: same tags, same position |
+  | Disabled, then enabled | Passed: hidden, then back in its place |
+  | Archived | **Not possible here.** `pm archive` is refused ("No installer found"), so the reconciler unit test covers it, as §2 allows. |
+  | Uninstalled, AppFiler on screen | Passed: hidden at the first reading, 4 seconds later; tags deleted within 8 seconds; untagged once reinstalled |
+  | Uninstalled, AppFiler leaves first | Passed: hidden, nothing deleted, tags and position back once reinstalled |
+  | Reinstalled within the 5 seconds | Passed: same tags, same position |
+  | AppFiler's own update (`adb install -r` of a newer debug build) | Passed: every stored row identical |
+  | Reboot; real store update | Not run: the maintainer's |
+
+- **The hidden slot (step 12):** passed. With the test app disabled, another app was dragged past its slot. Enabled again, it was back in the same slot.
+- **Largest font and display size, dark mode, 20-character tag names:** passed on the list, a tag's view, the tag sheet, multi-select, the Tags screen and its dialogs, and the guide's four cards. Everything wraps or scrolls, and one whole app stays in sight above card 4.
+- **Right-to-left** (Arabic, for AppFiler debug only): passed. The handles are on the left and dragging works the same. The arrows of cards 1 to 3 point down from the right, and card 4's from the middle.
+- **The guide with the system's animations off:** passed. The four cards work and the ring stays still. With animations on, it pulses three times.
+- **Fixed, each to be its own commit:**
+  - Held sideways, multi-select showed no whole app while the hint was up. Now at least two whole apps show, with and without a carried tag, in All and in a tag's view, at font sizes 1.0 and 1.15, and with a 20-character tag name. Until the tag sheet's Undo message goes (about 10 seconds), it covers part of the second one. At the largest font and display size held sideways, every button stays whole and in reach, but All shows about one app, and a tag's view none, while the hint is up.
+  - A tag's view could open scrolled past its first app: All and the tags shared one scroll position. Each view now opens at its first app, so going back to All also starts at the top.
+- **Still to do, by hand:** the TalkBack pass and the TalkBack checks above, the reboot row, the real store update, and release over release.
 
 ## 9. Check against the hard constraints
 

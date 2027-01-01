@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -113,9 +113,12 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         is Filter.Tag -> state.tagApps[filter.id].orEmpty()
     }
 
+    // Each view opens at its first app. With one state for all of them, the
+    // list would keep its place by row, and hide the apps above that row.
+    val list = rememberSaveable(filter, saver = LazyListState.Saver) { LazyListState() }
+
     // In a tag view, outside multi-select, rows have drag handles. A drop is
     // one move, checked against the order when the drag began.
-    val list = rememberLazyListState()
     val dragTag = (filter as? Filter.Tag)?.id?.takeIf { selection == null }
     val byKey = shown.associateBy { it.app.key }
     val reorder = rememberDragReorderState(

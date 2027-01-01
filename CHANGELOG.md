@@ -8,7 +8,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 - A list of all your launchable apps. Tap one to open it.
 - Tags: long-press an app to add or remove tags, or to create a new one, then tap "Done". An app can have as many as you like.
 - Tag names of up to 20 characters, spaces and emoji included.
-- A row of tags above the list, to show only the apps with that tag. Each app there shows its other tags.
+- A row of tags above the list, to show only the apps with that tag. Each app there shows its other tags. The list always opens at the tag's first app.
 - A Tags screen to create, rename, reorder and delete tags.
 - Tagging several apps at once. After you add a tag to an app, "Add more apps to Games" lets you pick others for the same tag. It works with the phone held sideways too.
 - Reordering tags, and the apps within a tag, by dragging or with "Move up" and "Move down".
