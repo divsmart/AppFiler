@@ -5,8 +5,11 @@
     <color name="window_background">#FAFAFA</color>
 
     <!-- The widget, drawn by the home-screen app, which can't read Theme.kt: copies
-         of the light theme's surfaceContainer, onSurface and primary. A test checks them. -->
+         of the light theme's surfaceContainer, onSurface, primary, secondaryContainer and
+         onSecondaryContainer. A test checks them. -->
     <color name="widget_background">#F0F0F0</color>
     <color name="widget_text">#1B1B1B</color>
     <color name="widget_action">#10240F</color>
+    <color name="widget_selected">#D8F0D8</color>
+    <color name="widget_selected_text">#10240F</color>
 </resources>

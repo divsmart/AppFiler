@@ -75,6 +75,16 @@ class WidgetContentTest {
     }
 
     @Test
+    fun `a widget's own tags come with it, in AppFiler's order`() {
+        val content = widgetContent(data(rows(work, "b"), setOf(2, 1), selected = 2), apps, 10) as WidgetContent.OfTag
+        assertEquals(listOf(games, work), content.tags)
+        assertEquals(work, content.tag)
+        val empty = widgetContent(data(rows(work, "b"), setOf(2, 1)), apps, 10)
+        assertEquals("also when the selected one is empty", WidgetContent.NoApps(games, listOf(games, work)), empty)
+        assertEquals("not the others", listOf(work), (widgetContent(data(emptyList(), setOf(2)), apps, 10) as WidgetContent.OfTag).tags)
+    }
+
+    @Test
     fun `a failed, empty or implausible query is never drawn`() {
         assertNull(presentApps(QueryResult.Failed, "org.a"))
         assertNull(presentApps(QueryResult.Ok(emptyList()), "org.a"))
@@ -115,6 +125,7 @@ class WidgetContentTest {
     fun `the service gives the rows that were drawn, without reading again`() {
         val drawn = WidgetContent.Apps(games, apps.take(2), 2)
         assertEquals(apps.take(2), rowsFor(games.id, drawn) { error("not read") })
+        assertEquals("drawn as empty", emptyList<LaunchableApp>(), rowsFor(games.id, WidgetContent.NoApps(games)) { error("not read") })
     }
 
     @Test

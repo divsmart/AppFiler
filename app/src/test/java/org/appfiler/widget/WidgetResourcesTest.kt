@@ -31,6 +31,8 @@ class WidgetResourcesTest {
         "widget_background" to hex(scheme.surfaceContainer),
         "widget_text" to hex(scheme.onSurface),
         "widget_action" to hex(scheme.primary),
+        "widget_selected" to hex(scheme.secondaryContainer),
+        "widget_selected_text" to hex(scheme.onSecondaryContainer),
     )
 
     @Test

@@ -40,31 +40,49 @@ object WidgetDrawer {
     }
 
     /** What each widget was last drawn with, for [WidgetService]: only while this process lives, and only where it's used. */
-    private val drawn = ConcurrentHashMap<Int, WidgetContent.Apps>()
+    private val drawn = ConcurrentHashMap<Int, WidgetContent.OfTag>()
 
-    fun lastDrawn(widgetId: Int): WidgetContent.Apps? = drawn[widgetId]
+    fun lastDrawn(widgetId: Int): WidgetContent.OfTag? = drawn[widgetId]
 
     fun forget(widgetIds: IntArray) = widgetIds.forEach { drawn.remove(it) }
 
-    /** [askedByAndroid]: the home screen may have nothing to keep if this fails. */
-    fun drawLater(context: Context, widgetIds: IntArray, askedByAndroid: Boolean = false): Job {
+    /** What to scroll. A widget otherwise keeps both its lists where they are. */
+    enum class Scroll { NOTHING, APPS_TO_TOP, TAGS_TO_SHOWN }
+
+    /** Android asked for the drawing, so the home screen may have nothing to keep if it fails. */
+    fun drawForAndroid(context: Context, widgetIds: IntArray): Job = drawOrSayOpenAppFiler(context, widgetIds) { app ->
+        draw(app, widgetIds, Scroll.TAGS_TO_SHOWN)
+    }
+
+    /** A tag was tapped. If its apps can't be shown, the widget has to say something: the person is waiting. */
+    fun showTag(context: Context, widgetId: Int, tagId: Long): Job = drawOrSayOpenAppFiler(context, intArrayOf(widgetId)) { app ->
+        val changed = WidgetRepository(AppFilerDatabase.get(app)).selectTag(widgetId, tagId)
+        draw(app, intArrayOf(widgetId), if (changed) Scroll.APPS_TO_TOP else Scroll.NOTHING)
+    }
+
+    fun drawLater(context: Context, widgetIds: IntArray): Job {
+        val app = context.applicationContext
+        return run("draw") { draw(app, widgetIds) }
+    }
+
+    private fun drawOrSayOpenAppFiler(context: Context, widgetIds: IntArray, draw: (Context) -> Boolean): Job {
         val app = context.applicationContext
         return run("draw") {
             val done = try {
-                draw(app, widgetIds)
+                draw(app)
             } catch (e: Exception) {
                 Log.w("AppFiler", "Widget: couldn't read the tags", e)
                 false
             }
-            if (!done && askedByAndroid) {
+            if (!done) {
                 val views = WidgetViews(app, InstalledApps(app))
-                widgetIds.forEach { AppWidgetManager.getInstance(app).updateAppWidget(it, views.build(it, WidgetContent.Unreadable, shape(app, it))) }
+                widgetIds.forEach { AppWidgetManager.getInstance(app).updateAppWidget(it, views.build(it, WidgetContent.Unreadable, shape(app, it, severalTags = false))) }
             }
         }
     }
 
     /** False if the apps can't be read. Blocks, so not on the main thread. */
-    internal fun draw(context: Context, widgetIds: IntArray): Boolean {
+    internal fun draw(context: Context, widgetIds: IntArray, scroll: Scroll = Scroll.NOTHING): Boolean {
         if (widgetIds.isEmpty()) return true
         val installed = InstalledApps(context)
         val apps = presentApps(installed.query(), installed.ownPackage) ?: return false
@@ -74,23 +92,26 @@ object WidgetDrawer {
         // All read before anything is sent: a failure then changes no widget.
         val read = widgetIds.associateWith(repository::load)
         for ((id, data) in read) {
-            val shape = shape(context, id)
+            val shape = shape(context, id, severalTags = data != null && data.widgetTags.size > 1)
             sendWithFewerIfRefused(iconLimit(context)) { limit ->
                 val content = widgetContent(data, apps, limit)
                 if (!WidgetViews.SENDS_ROWS) {
-                    if (content is WidgetContent.Apps) drawn[id] = content else drawn.remove(id)
+                    if (content is WidgetContent.OfTag) drawn[id] = content else drawn.remove(id)
                 }
-                manager.updateAppWidget(id, views.build(id, content, shape))
+                manager.updateAppWidget(id, views.build(id, content, shape, scroll))
             }
-            // The service's list keeps its rows until it's told that they
+            // The service's lists keep their rows until they're told that they
             // changed. The new ones are in [drawn] by now.
-            if (!WidgetViews.SENDS_ROWS) @Suppress("DEPRECATION") manager.notifyAppWidgetViewDataChanged(id, R.id.widget_apps)
+            if (!WidgetViews.SENDS_ROWS) {
+                @Suppress("DEPRECATION")
+                for (list in listOf(R.id.widget_tags, R.id.widget_apps)) manager.notifyAppWidgetViewDataChanged(id, list)
+            }
         }
         return true
     }
 
-    internal fun shape(context: Context, widgetId: Int): WidgetShape =
-        WidgetShape.of(context, AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId))
+    internal fun shape(context: Context, widgetId: Int, severalTags: Boolean): WidgetShape =
+        WidgetShape.of(context, AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId), severalTags)
 
     /** Worked out at every drawing, from the display as it is now. */
     internal fun iconLimit(context: Context): Int {

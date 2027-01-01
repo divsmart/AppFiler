@@ -9,7 +9,13 @@ data class WidgetData(
     /** Every tag, in order. */
     val tags: List<TagEntity>,
     val assignments: List<AppTagEntity>,
-)
+) {
+    /** The widget's own tags, in AppFiler's order. */
+    val widgetTags: List<TagEntity> get() = tags.filter { it.id in tagIds }
+
+    /** The tag whose apps show: the one tapped last, or the first if that one is no longer in the widget. */
+    val shownTag: TagEntity? get() = widgetTags.let { own -> own.firstOrNull { it.id == widget.selectedTagId } ?: own.firstOrNull() }
+}
 
 /**
  * The only place that writes the widget tables. It never writes a tag or an
@@ -55,6 +61,18 @@ class WidgetRepository(private val db: AppFilerDatabase) {
         dao.putWidget(dao.getWidget(widgetId) ?: WidgetEntity(widgetId))
         dao.deleteTags(widgetId)
         dao.insertTags(existing.map { WidgetTagEntity(widgetId, it) })
+        true
+    }
+
+    /**
+     * A tag was tapped in a widget, which shows it from now on. Returns
+     * whether that's another tag than before. A tag that isn't the widget's,
+     * or no longer, changes nothing.
+     */
+    fun selectTag(widgetId: Int, tagId: Long): Boolean = transaction {
+        val data = load(widgetId)
+        if (data == null || tagId !in data.tagIds || data.shownTag?.id == tagId) return@transaction false
+        dao.putWidget(data.widget.copy(selectedTagId = tagId))
         true
     }
 

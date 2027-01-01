@@ -3,6 +3,7 @@
 package org.appfiler.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Where names break and how many columns fit, with every letter 7dp wide. */
@@ -44,5 +45,22 @@ class WidgetShapeTest {
         assertEquals("text twice as large", 2, appColumns(333f, 126f))
         assertEquals("small text: the icon decides", 5, appColumns(333f, 40f))
         assertEquals("one cell", 1, appColumns(60f, 70f))
+    }
+
+    @Test
+    fun `the tag column is 84dp, or 30 percent of a wide widget, or not there`() {
+        val favorites = 58f
+        assertNull(tagColumnWidth(159f, favorites))
+        assertEquals(84f, tagColumnWidth(160f, favorites)!!, 0.01f)
+        assertEquals(84f, tagColumnWidth(279f, favorites)!!, 0.01f)
+        assertEquals(84f, tagColumnWidth(280f, favorites)!!, 0.01f)
+        assertEquals(102.3f, tagColumnWidth(341f, favorites)!!, 0.01f)
+    }
+
+    @Test
+    fun `larger text widens the tag column, but leaves a column of apps and most of the width`() {
+        assertEquals("as much as Favorites needs", 99f, tagColumnWidth(252f, 85f)!!, 0.01f)
+        assertEquals("at most 45 percent", 113.4f, tagColumnWidth(252f, 160f)!!, 0.01f)
+        assertEquals("one column of apps stays", 84f, tagColumnWidth(160f, 160f)!!, 0.01f)
     }
 }

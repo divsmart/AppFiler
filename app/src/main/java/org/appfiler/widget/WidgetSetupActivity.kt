@@ -31,7 +31,7 @@ import org.appfiler.ui.WidgetSetupScreen
 import org.appfiler.ui.theme.AppFilerTheme
 
 /**
- * Chooses a widget's tag. The home-screen app starts it when a widget is
+ * Chooses a widget's tags. The home-screen app starts it when a widget is
  * added, so it's open to other apps. It does nothing unless the number it's
  * given is one of AppFiler's own placed widgets, and gives nothing back but
  * that number. Leaving it without choosing makes the home screen remove a
@@ -77,8 +77,8 @@ class WidgetSetupActivity : ComponentActivity() {
 sealed interface WidgetSetupState {
     data object Loading : WidgetSetupState
 
-    /** [current]: the tag the widget has now, if it was set up before. */
-    data class Choose(val tags: List<TagEntity>, val current: Long?) : WidgetSetupState
+    /** [current]: the tags the widget has now, if it was set up before. */
+    data class Choose(val tags: List<TagEntity>, val current: Set<Long>) : WidgetSetupState
 
     /** The tags couldn't be read, perhaps because the database is damaged. Opening AppFiler deals with it, and says so. */
     data object Failed : WidgetSetupState
@@ -97,13 +97,13 @@ class WidgetSetupViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     /** Saves and draws the widget before the screen closes, so it's never seen empty. */
-    fun save(widgetId: Int, tagId: Long) {
+    fun save(widgetId: Int, tagIds: Set<Long>) {
         if (saving) return
         saving = true
         viewModelScope.launch {
             val next = read {
-                // The tag may have been deleted meanwhile: then choose again.
-                if (repository().setTags(widgetId, setOf(tagId))) WidgetSetupState.Saved else choose(widgetId)
+                // They may all have been deleted meanwhile: then choose again.
+                if (repository().setTags(widgetId, tagIds)) WidgetSetupState.Saved else choose(widgetId)
             }
             if (next == WidgetSetupState.Saved) WidgetDrawer.drawLater(getApplication(), intArrayOf(widgetId)).join()
             _state.value = next
@@ -113,7 +113,7 @@ class WidgetSetupViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun choose(widgetId: Int): WidgetSetupState {
         val repository = repository()
-        return WidgetSetupState.Choose(tags = repository.tags(), current = repository.load(widgetId)?.tagIds?.firstOrNull())
+        return WidgetSetupState.Choose(tags = repository.tags(), current = repository.load(widgetId)?.tagIds.orEmpty())
     }
 
     private fun repository() = WidgetRepository(AppFilerDatabase.get(getApplication()))

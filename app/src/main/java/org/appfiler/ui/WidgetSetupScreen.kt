@@ -13,10 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,16 +35,17 @@ import org.appfiler.R
 import org.appfiler.widget.WidgetSetupState
 
 /**
- * Chooses a widget's tag. With no tag to choose, or if the tags can't be
+ * Chooses a widget's tags. With no tag to choose, or if the tags can't be
  * read, it says so, and the button opens AppFiler instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WidgetSetupScreen(state: WidgetSetupState, adding: Boolean, onSave: (Long) -> Unit, onOpenAppFiler: () -> Unit) {
-    var tapped by rememberSaveable { mutableStateOf<Long?>(null) }
+fun WidgetSetupScreen(state: WidgetSetupState, adding: Boolean, onSave: (Set<Long>) -> Unit, onOpenAppFiler: () -> Unit) {
+    var ticked by rememberSaveable { mutableStateOf<LongArray?>(null) }
     val choose = state as? WidgetSetupState.Choose
     val tags = choose?.tags.orEmpty()
-    val chosen = (tapped ?: choose?.current)?.takeIf { id -> tags.any { it.id == id } }
+    val before = ticked?.toSet() ?: choose?.current.orEmpty()
+    val chosen = tags.map { it.id }.filter { it in before }.toSet()
     val problem = when {
         state == WidgetSetupState.Failed -> R.string.widget_setup_failed
         choose != null && tags.isEmpty() -> R.string.widget_setup_no_tags
@@ -60,14 +61,23 @@ fun WidgetSetupScreen(state: WidgetSetupState, adding: Boolean, onSave: (Long) -
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
+                    // Here, not in the list, so that it's seen when the second tag is ticked.
+                    if (chosen.size > 1) {
+                        Text(
+                            stringResource(R.string.widget_setup_size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
                     if (problem != null) {
                         FilledAction(stringResource(R.string.widget_setup_open), onOpenAppFiler, Modifier.fillMaxWidth())
                     } else {
                         FilledAction(
                             stringResource(if (adding) R.string.widget_setup_add else R.string.widget_setup_save),
-                            onClick = { chosen?.let(onSave) },
+                            onClick = { onSave(chosen) },
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = chosen != null,
+                            enabled = chosen.isNotEmpty(),
                         )
                     }
                 }
@@ -83,11 +93,13 @@ fun WidgetSetupScreen(state: WidgetSetupState, adding: Boolean, onSave: (Long) -
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .selectable(selected = tag.id == chosen, role = Role.RadioButton) { tapped = tag.id }
+                        .toggleable(value = tag.id in chosen, role = Role.Checkbox) { on ->
+                            ticked = (if (on) chosen + tag.id else chosen - tag.id).toLongArray()
+                        }
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = tag.id == chosen, onClick = null)
+                    Checkbox(checked = tag.id in chosen, onCheckedChange = null)
                     Text(tag.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
                 }
             }

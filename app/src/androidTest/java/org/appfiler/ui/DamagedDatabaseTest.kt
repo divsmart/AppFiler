@@ -15,6 +15,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.appfiler.R
+import kotlinx.coroutines.runBlocking
 import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.DamageNotice
 import org.appfiler.data.Move
@@ -22,6 +23,7 @@ import org.appfiler.data.TagRepository
 import org.appfiler.data.WidgetRepository
 import org.appfiler.tags.TagName
 import org.appfiler.tags.TagNameResult
+import org.appfiler.widget.WidgetDrawer
 import org.appfiler.widget.WidgetService
 import org.appfiler.widget.WidgetSetupState
 import org.appfiler.widget.WidgetSetupViewModel
@@ -297,7 +299,7 @@ class DamagedDatabaseTest {
         val setup = setup()
         onMain { setup.load(WIDGET) }
         waitFor("the setup screen to say so") { setup.state.value == WidgetSetupState.Failed }
-        onMain { setup.save(WIDGET, 1) }
+        onMain { setup.save(WIDGET, setOf(1)) }
         Thread.sleep(300)
         assertEquals("not saved, and not \"no tags\"", WidgetSetupState.Failed, setup.state.value)
         assertArrayEquals("nothing written", damaged, file.readBytes())
@@ -313,7 +315,7 @@ class DamagedDatabaseTest {
         val tag = (setup.state.value as WidgetSetupState.Choose).tags.first().id
         damageInUse()
         val before = stored()
-        onMain { setup.save(WIDGET, tag) }
+        onMain { setup.save(WIDGET, setOf(tag)) }
         waitFor("the setup screen to say so") { setup.state.value == WidgetSetupState.Failed }
         onMain { setup.load(WIDGET) }
         Thread.sleep(300)
@@ -349,6 +351,21 @@ class DamagedDatabaseTest {
         assertTrue(AppFilerDatabase.get(app).foundDamaged)
         onMain { vm.retry() }
         assertStartedAgain(vm, damaged)
+    }
+
+    @Test
+    fun foundByATapOnATagOfAWidget() {
+        val ids = repo().tags().map { it.id }
+        val widgets = WidgetRepository(AppFilerDatabase.get(app))
+        assertTrue(widgets.setTags(WIDGET, ids.toSet()))
+        damageInUse()
+        val before = stored()
+        runBlocking { WidgetDrawer.showTag(app, WIDGET, ids.last()).join() }
+        runBlocking { WidgetDrawer.showTag(app, WIDGET, ids.first()).join() }
+        assertTrue(AppFilerDatabase.get(app).foundDamaged)
+        stored().zip(before).forEach { (now, then) -> assertArrayEquals("nothing written", then, now) }
+        assertTrue("only AppFiler sets it aside", kept().isEmpty())
+        assertStartedAgain(open(), before.first())
     }
 
     @Test

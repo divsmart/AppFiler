@@ -2,6 +2,7 @@
 
 package org.appfiler.widget
 
+import android.app.Activity
 import android.app.Application
 import android.app.Instrumentation
 import android.appwidget.AppWidgetHost
@@ -9,10 +10,14 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.appfiler.MainActivity
@@ -43,8 +48,8 @@ import org.junit.runner.RunWith
 class PlacedWidgetTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext.applicationContext as Application
-    private val db = AppFilerDatabase.get(app)
-    private val widgets = WidgetRepository(db)
+    private val db get() = AppFilerDatabase.get(app)
+    private val widgets get() = WidgetRepository(db)
     private val manager = AppWidgetManager.getInstance(app)
     private val host = AppWidgetHost(app, 77)
     private var widgetId = 0
@@ -65,6 +70,7 @@ class PlacedWidgetTest {
 
     @After
     fun remove() {
+        window?.let { open -> instrumentation.runOnMainSync { open.finishAndRemoveTask() } }
         host.deleteHost()
         waitFor("the widget to be forgotten") { widgets.load(widgetId) == null }
         db.clearAllTables()
@@ -126,6 +132,125 @@ class PlacedWidgetTest {
             host.stopListening()
             behind.finishAndRemoveTask()
         }
+    }
+
+    private var window: Activity? = null
+
+    /** The widget as a home screen shows it, kept up to date by Android. It's in a real window, or nothing would scroll. */
+    private fun show(): AppWidgetHostView {
+        val activity = window ?: instrumentation.startActivitySync(MainActivity.open(app)).also { window = it }
+        lateinit var view: AppWidgetHostView
+        instrumentation.runOnMainSync {
+            view = host.createView(activity, widgetId, manager.getAppWidgetInfo(widgetId))
+            activity.addContentView(view, FrameLayout.LayoutParams(900, 600, Gravity.CENTER))
+            host.startListening()
+        }
+        return view
+    }
+
+    private fun <T> AppWidgetHostView.laidOut(read: AppWidgetHostView.() -> T): T {
+        var result: Result<T>? = null
+        instrumentation.waitForIdleSync()
+        instrumentation.runOnMainSync { result = runCatching { read() } }
+        return result!!.getOrThrow()
+    }
+
+    private fun AppWidgetHostView.tags() = findViewById<GridView>(R.id.widget_tags)
+    private fun AppWidgetHostView.apps() = findViewById<GridView>(R.id.widget_apps)
+
+    private fun AppWidgetHostView.selected(): List<String> = (0 until (tags()?.childCount ?: 0))
+        .map { tags().getChildAt(it).findViewById<View>(R.id.widget_tag).contentDescription.toString() }
+        .filter { it.endsWith(", selected") }
+
+    /** Twelve tags with every app of the phone in each, so that both lists scroll. */
+    private fun manyTags(): List<Long> {
+        val apps = (InstalledApps(app).query() as QueryResult.Ok).apps.map { it.key }
+        val ids = listOf(games) + (1..11).map { db.tagDao().insertTag(TagEntity(name = "Tag $it", nameKey = "tag $it", position = it)) }
+        ids.forEach { TagRepository(db).addTag(apps, it) }
+        assertTrue(widgets.setTags(widgetId, ids.toSet()))
+        assertTrue(WidgetDrawer.draw(app, intArrayOf(widgetId)))
+        return ids
+    }
+
+    private fun AppWidgetHostView.tap(position: Int) {
+        // Android takes a tap on a whole row as a tap on the grid's item.
+        val done = laidOut { tags().performItemClick(tags().getChildAt(position - tags().firstVisiblePosition), position, 0) }
+        assertTrue(done)
+    }
+
+    @Test
+    fun tappingATagShowsItsAppsFromTheTopAndLeavesTheColumn() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val ids = manyTags()
+        val view = show()
+        waitFor("the widget") { view.laidOut { selected() } == listOf("Games, selected") }
+        view.laidOut {
+            tags().setSelection(4)
+            apps().setSelection(30)
+        }
+        val column = view.laidOut { tags().firstVisiblePosition }
+        assertEquals(4, column)
+        assertTrue(view.laidOut { apps().firstVisiblePosition } > 0)
+
+        view.tap(5)
+        waitFor("the tapped tag") { view.laidOut { selected() } == listOf("Tag 5, selected") }
+        waitFor("its first apps") { view.laidOut { apps().firstVisiblePosition } == 0 }
+        assertEquals("the column stays", column, view.laidOut { tags().firstVisiblePosition })
+        assertEquals("remembered", ids[5], widgets.load(widgetId)?.widget?.selectedTagId)
+
+        // An ordinary drawing scrolls nothing.
+        view.laidOut { apps().setSelection(30) }
+        val at = view.laidOut { apps().firstVisiblePosition }
+        WidgetDrawer.draw(app, intArrayOf(widgetId))
+        Thread.sleep(500)
+        assertEquals(at, view.laidOut { apps().firstVisiblePosition })
+        assertEquals(column, view.laidOut { tags().firstVisiblePosition })
+    }
+
+    /** As after a restart: the home screen has a new view, and Android asks for a drawing. */
+    @Test
+    fun theSelectedTagIsInSightInANewView() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val ids = manyTags()
+        assertTrue(widgets.selectTag(widgetId, ids.last()))
+        WidgetDrawer.draw(app, intArrayOf(widgetId), WidgetDrawer.Scroll.TAGS_TO_SHOWN)
+        val view = show()
+        waitFor("the last tag") { view.laidOut { selected() } == listOf("Tag 11, selected") }
+    }
+
+    /**
+     * The home screen also makes new views without asking, when it restarts
+     * for example. They get the last drawing, which then followed a tap.
+     */
+    @Test
+    fun theTappedTagIsInSightInANewViewWithoutANewDrawing() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        manyTags()
+        val view = show()
+        waitFor("the widget") { view.laidOut { selected() } == listOf("Games, selected") }
+        view.laidOut { tags().setSelection(11) }
+        view.tap(11)
+        waitFor("the tapped tag") { view.laidOut { selected() } == listOf("Tag 11, selected") }
+        val again = show()
+        waitFor("the same tag in the new view") { again.laidOut { selected() } == listOf("Tag 11, selected") }
+    }
+
+    @Test
+    fun aTappedTagOfADamagedDatabaseSaysOpenAppFiler() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        manyTags()
+        val view = show()
+        waitFor("the widget") { view.laidOut { selected() } == listOf("Games, selected") }
+        // Known to be damaged, as SQLite would report it. Nothing is really damaged here:
+        // DamagedDatabaseTest does that, and checks that nothing is written.
+        runCatching { db.unlessDamaged { throw SQLiteDatabaseCorruptException("a test") } }
+        view.tap(2)
+        waitFor("the message") {
+            view.laidOut { findViewById<TextView>(R.id.widget_message)?.let { it.visibility == View.VISIBLE && it.text == "Open AppFiler" } } == true
+        }
+        assertEquals("no column either", View.GONE, view.laidOut { tags().visibility })
+        // AppFiler itself isn't told: the test opens the same file again.
+        AppFilerDatabase.closeForTest()
     }
 
     @Test

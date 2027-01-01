@@ -24,12 +24,20 @@ import org.appfiler.ui.drawIcon
 internal class WidgetViews(private val context: Context, private val installed: InstalledApps) {
     private val iconPx = widgetIconPx(context.resources.displayMetrics.density)
 
-    fun build(widgetId: Int, content: WidgetContent, shape: WidgetShape): RemoteViews {
+    fun build(
+        widgetId: Int,
+        content: WidgetContent,
+        shape: WidgetShape,
+        scroll: WidgetDrawer.Scroll = WidgetDrawer.Scroll.NOTHING,
+    ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget)
         // Every view is set every time: the home screen reuses the old ones.
         views.setViewVisibility(R.id.widget_apps, if (content is WidgetContent.Apps) View.VISIBLE else View.GONE)
         views.setViewVisibility(R.id.widget_message, if (content is WidgetContent.Apps) View.GONE else View.VISIBLE)
         views.setViewVisibility(R.id.widget_more, View.GONE)
+        val tooNarrow = content is WidgetContent.OfTag && shape.tooNarrowForTags
+        views.setViewVisibility(R.id.widget_wider, if (tooNarrow) View.VISIBLE else View.GONE)
+        setTags(views, widgetId, content, shape)
         when (content) {
             WidgetContent.ChooseTag -> {
                 views.setTextViewText(R.id.widget_message, context.getString(R.string.widget_choose_tag))
@@ -55,7 +63,57 @@ internal class WidgetViews(private val context: Context, private val installed: 
                 }
             }
         }
+        // Last, once the lists have their new rows.
+        if (scroll == WidgetDrawer.Scroll.APPS_TO_TOP && content is WidgetContent.Apps) views.setScrollPosition(R.id.widget_apps, 0)
+        // After a tap too, though that tag is in sight already: the home screen
+        // may put this same drawing into a new view, whose column is at its top.
+        if (scroll != WidgetDrawer.Scroll.NOTHING && content is WidgetContent.OfTag && shape.tagColumn != null) {
+            views.setScrollPosition(R.id.widget_tags, content.tags.indexOf(content.tag))
+        }
         return views
+    }
+
+    /** The tag column. It's as wide as an empty view's padding, which every version of Android lets a widget change. */
+    private fun setTags(views: RemoteViews, widgetId: Int, content: WidgetContent, shape: WidgetShape) {
+        val shows = content is WidgetContent.OfTag && shape.tagColumn != null
+        views.setViewVisibility(R.id.widget_tags, if (shows) View.VISIBLE else View.GONE)
+        views.setViewPadding(R.id.widget_tags_width, if (shows) shape.tagColumnPx else 0, 0, 0, 0)
+        if (content !is WidgetContent.OfTag || !shows) return
+        views.setPendingIntentTemplate(
+            R.id.widget_tags,
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                AppFilerWidget.tagTapped(context, widgetId),
+                PendingIntent.FLAG_UPDATE_CURRENT or changeable,
+            ),
+        )
+        if (SENDS_ROWS) {
+            val rows = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(2)
+            content.tags.forEach { rows.addItem(it.id, tag(it, selected = it == content.tag, shape)) }
+            views.setRemoteAdapter(R.id.widget_tags, rows.build())
+        } else {
+            // One address whichever tag shows, so the column stays where it is.
+            val rows = Intent(context, WidgetService::class.java)
+                .setData(address("appfiler-widget://$widgetId/tags"))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            @Suppress("DEPRECATION")
+            views.setRemoteAdapter(R.id.widget_tags, rows)
+        }
+    }
+
+    /** One tag in the column. The selected one is filled and bold, so it isn't told by colour alone. */
+    fun tag(tag: TagEntity, selected: Boolean, shape: WidgetShape): RemoteViews {
+        val layout = if (selected) R.layout.widget_tag_selected else R.layout.widget_tag
+        return RemoteViews(context.packageName, layout).apply {
+            val lines = shape.tagName(tag.name)
+            setLines(R.id.widget_tag_name, R.id.widget_tag_name_2, lines, shape)
+            // A tag is as high as its name, unlike an app.
+            setViewVisibility(R.id.widget_tag_name_2, if (lines.second.isEmpty()) View.GONE else View.VISIBLE)
+            val label = if (selected) context.getString(R.string.widget_tag_selected, tag.name) else tag.name
+            setContentDescription(R.id.widget_tag, label)
+            setOnClickFillInIntent(R.id.widget_tag, AppFilerWidget.fillIn(tag))
+        }
     }
 
     private fun setApps(views: RemoteViews, widgetId: Int, content: WidgetContent.Apps, shape: WidgetShape) {
@@ -89,9 +147,11 @@ internal class WidgetViews(private val context: Context, private val installed: 
         setOnClickFillInIntent(R.id.widget_app, OpenAppActivity.fillIn(app))
     }
 
-    private fun RemoteViews.setName(name: String, shape: WidgetShape) {
-        val lines = shape.appName(name)
-        for ((view, text) in listOf(R.id.widget_app_name to lines.first, R.id.widget_app_name_2 to lines.second)) {
+    private fun RemoteViews.setName(name: String, shape: WidgetShape) =
+        setLines(R.id.widget_app_name, R.id.widget_app_name_2, shape.appName(name), shape)
+
+    private fun RemoteViews.setLines(first: Int, second: Int, lines: NameLines, shape: WidgetShape) {
+        for ((view, text) in listOf(first to lines.first, second to lines.second)) {
             setTextViewText(view, text)
             setTextViewTextSize(view, TypedValue.COMPLEX_UNIT_SP, shape.textSp)
         }
@@ -111,15 +171,14 @@ internal class WidgetViews(private val context: Context, private val installed: 
      * its own name to it. So it has to be changeable, and names AppFiler's own
      * activity, which checks what it's given.
      */
-    private fun openApp(widgetId: Int): PendingIntent {
-        val changeable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-        return PendingIntent.getActivity(
-            context,
-            widgetId,
-            OpenAppActivity.intent(context, widgetId),
-            PendingIntent.FLAG_UPDATE_CURRENT or changeable,
-        )
-    }
+    private fun openApp(widgetId: Int): PendingIntent = PendingIntent.getActivity(
+        context,
+        widgetId,
+        OpenAppActivity.intent(context, widgetId),
+        PendingIntent.FLAG_UPDATE_CURRENT or changeable,
+    )
+
+    private val changeable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
 
     private fun openTag(tag: TagEntity): PendingIntent =
         fixed(MainActivity.openTag(context, tag.id).setData(address("appfiler-tag://${tag.id}")))

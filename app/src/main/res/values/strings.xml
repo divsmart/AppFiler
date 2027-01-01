@@ -160,7 +160,11 @@
     <!-- The widget. -->
     <string name="widget_loading">Loading…</string>
     <!-- Instead of apps, in a widget without a tag. A tap opens its settings. -->
-    <string name="widget_choose_tag">Choose a tag for this widget</string>
+    <string name="widget_choose_tag">Choose tags for this widget</string>
+    <!-- Read by TalkBack for the tag whose apps show: "Games, selected". -->
+    <string name="widget_tag_selected">%1$s, selected</string>
+    <!-- Under the apps, in a widget with several tags that is too narrow for the tag column. -->
+    <string name="widget_wider">Make wider to see tags</string>
     <!-- Instead of apps, when the tags can't be read. A tap opens AppFiler, which says what happened. -->
     <string name="widget_open_appfiler">Open AppFiler</string>
     <!-- Instead of apps: "No apps in Games". A tap opens that tag in AppFiler. -->
@@ -172,7 +176,9 @@
     </plurals>
 
     <!-- The widget's setup screen. -->
-    <string name="widget_setup_title">Choose a tag</string>
+    <string name="widget_setup_title">Choose tags</string>
+    <!-- Once two tags are ticked. Squares: the home screen's own grid. -->
+    <string name="widget_setup_size">To fit the tag names, this widget needs to be at least two or three squares wide. A widget with one tag can be smaller.</string>
     <string name="widget_setup_who_sees">Your home screen app can see the tags and apps in this widget.</string>
     <string name="widget_setup_add">Add widget</string>
     <!-- Instead of that, for a widget already on the home screen. -->

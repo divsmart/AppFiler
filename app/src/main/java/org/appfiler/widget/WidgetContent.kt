@@ -19,11 +19,22 @@ sealed interface WidgetContent {
     /** The tags or the apps couldn't be read, and there's nothing older to show. */
     data object Unreadable : WidgetContent
 
+    /** The widget shows [tag], one of its [tags]. With more than one, they're in a column beside the apps. */
+    sealed interface OfTag : WidgetContent {
+        val tag: TagEntity
+        val tags: List<TagEntity>
+    }
+
     /** The tag has no app that can be shown. */
-    data class NoApps(val tag: TagEntity) : WidgetContent
+    data class NoApps(override val tag: TagEntity, override val tags: List<TagEntity> = listOf(tag)) : OfTag
 
     /** The first [shown] of the tag's [total] apps, in the tag's own order. */
-    data class Apps(val tag: TagEntity, val shown: List<LaunchableApp>, val total: Int) : WidgetContent
+    data class Apps(
+        override val tag: TagEntity,
+        val shown: List<LaunchableApp>,
+        val total: Int,
+        override val tags: List<TagEntity> = listOf(tag),
+    ) : OfTag
 }
 
 /**
@@ -32,12 +43,11 @@ sealed interface WidgetContent {
  * widget never decides that an app is uninstalled.
  */
 fun widgetContent(data: WidgetData?, present: List<LaunchableApp>, limit: Int): WidgetContent {
-    val tags = data?.tags.orEmpty().filter { it.id in data?.tagIds.orEmpty() }
-    val tag = tags.firstOrNull { it.id == data?.widget?.selectedTagId } ?: tags.firstOrNull()
-    if (data == null || tag == null) return WidgetContent.ChooseTag
+    val tag = data?.shownTag ?: return WidgetContent.ChooseTag
+    val tags = data.widgetTags
     val apps = appsByTag(listOf(tag), data.assignments, present.map { AppListItem(it, emptyList()) })
         .getValue(tag.id).map { it.app }
-    return if (apps.isEmpty()) WidgetContent.NoApps(tag) else WidgetContent.Apps(tag, apps.take(limit), apps.size)
+    return if (apps.isEmpty()) WidgetContent.NoApps(tag, tags) else WidgetContent.Apps(tag, apps.take(limit), apps.size, tags)
 }
 
 /**
@@ -53,8 +63,8 @@ fun presentApps(query: QueryResult, ownPackage: String): List<LaunchableApp>? =
  * that fails, in any way: then the list says "Open AppFiler". An empty list
  * always means that the tag was read, and has no app to show.
  */
-fun rowsFor(tagId: Long, drawn: WidgetContent.Apps?, read: () -> WidgetContent?): List<LaunchableApp>? {
-    if (drawn != null && drawn.tag.id == tagId) return drawn.shown
+fun rowsFor(tagId: Long, drawn: WidgetContent.OfTag?, read: () -> WidgetContent?): List<LaunchableApp>? {
+    if (drawn != null && drawn.tag.id == tagId) return (drawn as? WidgetContent.Apps)?.shown.orEmpty()
     val content = try {
         read() ?: return null
     } catch (e: Throwable) {

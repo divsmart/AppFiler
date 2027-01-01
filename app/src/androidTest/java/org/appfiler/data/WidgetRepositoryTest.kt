@@ -56,6 +56,31 @@ class WidgetRepositoryTest {
     }
 
     @Test
+    fun eachWidgetRemembersTheTagTappedInIt() {
+        widgets.setTags(1, setOf(games, work))
+        widgets.setTags(2, setOf(games, work))
+        fun shown(id: Int) = widgets.load(id)?.shownTag?.name
+        assertEquals("at first, the first", "Work", shown(1))
+        assertFalse("it shows already", widgets.selectTag(1, work))
+        assertTrue(widgets.selectTag(1, games))
+        assertFalse(widgets.selectTag(1, games))
+        assertEquals("Games", shown(1))
+        assertEquals("the other one is as it was", "Work", shown(2))
+        db.tagDao().deleteTag(games)
+        assertEquals("the first again, once it's deleted", "Work", shown(1))
+    }
+
+    @Test
+    fun aTagThatIsNotTheWidgetsCannotBeSelected() {
+        widgets.setTags(1, setOf(work))
+        assertFalse(widgets.selectTag(1, games))
+        assertFalse(widgets.selectTag(1, 999))
+        assertFalse("no such widget", widgets.selectTag(3, work))
+        assertNull(widgets.load(1)?.widget?.selectedTagId)
+        assertNull(widgets.load(3))
+    }
+
+    @Test
     fun aTagThatHasGoneIsNotSaved() {
         db.tagDao().deleteTag(games)
         assertFalse(widgets.setTags(1, setOf(games)))

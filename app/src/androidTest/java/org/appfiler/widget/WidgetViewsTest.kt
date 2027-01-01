@@ -58,7 +58,7 @@ class WidgetViewsTest {
                     setPadding(0, 0, 0, 0)
                 }
             }
-            host.updateAppWidget(WidgetViews(configured, installed).build(0, content, WidgetShape(configured, width, textSp)))
+            host.updateAppWidget(WidgetViews(configured, installed).build(0, content, WidgetShape(configured, width, severalTags = (content as? WidgetContent.OfTag)?.tags.orEmpty().size > 1, textSp)))
             host.layOut(width, height)
         }
         instrumentation.waitForIdleSync()
@@ -143,6 +143,73 @@ class WidgetViewsTest {
         }
     }
 
+    private val several = listOf("Favorites", "Games", "Work and travel", "Internationalization", "A")
+        .mapIndexed { i, name -> TagEntity(i + 1L, name, name.lowercase(), i) }
+
+    private fun View.tags() = findViewById<GridView>(R.id.widget_tags)
+    private fun GridView.rows() = (0 until childCount).map { getChildAt(it) }
+
+    @Test
+    fun severalTagsAreInAColumnBesideTheApps() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val widget = draw(WidgetContent.Apps(several[1], apps.take(3), 3, several), height = 600)
+        val rows = widget.tags().rows()
+        assertEquals(
+            "read by TalkBack",
+            listOf("Favorites", "Games, selected", "Work and travel", "Internationalization", "A"),
+            rows.map { it.findViewById<View>(R.id.widget_tag).contentDescription },
+        )
+        assertEquals("bold, not only coloured", listOf(1), rows.indices.filter { rows[it].findViewById<TextView>(R.id.widget_tag_name).typeface.isBold })
+        val density = context.resources.displayMetrics.density
+        rows.forEach { assertTrue("easy to tap", it.height >= (48 * density).toInt()) }
+        val grid = widget.findViewById<GridView>(R.id.widget_apps)
+        assertEquals("the apps begin where the column ends", widget.tags().width + widget.tags().left, (grid.parent as View).left)
+        assertEquals(0.3f * 340, widget.tags().width / density, 1f)
+        assertFalse(widget.shows(R.id.widget_wider))
+    }
+
+    @Test
+    fun theColumnStaysWhenTheTagHasNoApps() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val widget = draw(WidgetContent.NoApps(several[1], several))
+        assertTrue(widget.shows(R.id.widget_tags))
+        assertEquals("No apps in Games", widget.text(R.id.widget_message))
+    }
+
+    @Test
+    fun aWidgetTooNarrowForTagsSaysSo() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val narrow = draw(WidgetContent.Apps(several[1], apps.take(3), 3, several), width = 159)
+        assertFalse(narrow.shows(R.id.widget_tags))
+        assertTrue(narrow.shows(R.id.widget_wider))
+        assertTrue("the apps are still there", narrow.findViewById<GridView>(R.id.widget_apps).childCount > 0)
+        val enough = draw(WidgetContent.Apps(several[1], apps.take(3), 3, several), width = 160)
+        assertTrue(enough.shows(R.id.widget_tags))
+        assertFalse(enough.shows(R.id.widget_wider))
+        assertFalse("one tag needs no column", draw(WidgetContent.Apps(games, apps.take(3), 3), width = 76).shows(R.id.widget_wider))
+    }
+
+    /** The same rule as for apps. "Favorites" is whole at the usual text size, in the smallest widget with a column. */
+    @Test
+    fun tagNamesBreakOnlyAtSpaces() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        for (fontScale in listOf(1f, 1.15f, 1.3f, 2f)) for (textSp in listOf(12f, 14f, 16f)) for (width in listOf(160, 252, 341)) {
+            val case = "text $textSp at $fontScale, $width dp"
+            val rows = draw(WidgetContent.NoApps(several[0], several), width = width, height = 900, fontScale = fontScale, textSp = textSp).tags().rows()
+            assertEquals(case, several.size, rows.size)
+            rows.forEachIndexed { i, row ->
+                val lines = listOf(R.id.widget_tag_name, R.id.widget_tag_name_2).map { row.findViewById<TextView>(it) }.filter { it.visibility == View.VISIBLE }
+                lines.forEach { assertEquals("$case: ${several[i].name}", 1, it.lineCount) }
+                assertEquals("$case: broken at a space", several[i].name, lines.joinToString(" ") { it.text })
+                assertTrue("$case: ends above the next", lines.last().bottom <= (lines.last().parent as View).height)
+            }
+            if (fontScale <= 1f || (width >= 252 && fontScale * textSp <= 18.5f)) {
+                val favorites = rows[0].findViewById<TextView>(R.id.widget_tag_name)
+                assertEquals("$case: Favorites is whole", 0, favorites.layout.getEllipsisCount(0))
+            }
+        }
+    }
+
     @Test
     fun itSaysWhenSomeAppsAreNotShown() {
         val widget = draw(WidgetContent.Apps(games, apps.take(2), 140))
@@ -154,7 +221,7 @@ class WidgetViewsTest {
     @Test
     fun theMessagesCanBeTapped() {
         val expected = mapOf(
-            WidgetContent.ChooseTag to "Choose a tag for this widget",
+            WidgetContent.ChooseTag to "Choose tags for this widget",
             WidgetContent.NoApps(games) to "No apps in Games",
             WidgetContent.Unreadable to "Open AppFiler",
         )

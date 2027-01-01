@@ -4,6 +4,7 @@ package org.appfiler.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.TextPaint
 import android.util.TypedValue
@@ -32,6 +33,28 @@ fun nameLines(name: String, width: Float, measure: (String) -> Float): NameLines
 fun appColumns(width: Float, nameWidth: Float): Int =
     (width / maxOf(nameWidth + 2 * NAME_MARGIN_DP, MIN_APP_COLUMN_DP)).toInt().coerceAtLeast(1)
 
+/**
+ * How wide the tag column is, in a widget [width] wide, in dp. Null if there's
+ * no room for it beside one column of apps. It's 84dp, or 30% of a wide
+ * widget, and wider if "Favorites" needs it ([favoritesWidth]) with larger
+ * text, but then never so wide that the apps lose out.
+ */
+fun tagColumnWidth(width: Float, favoritesWidth: Float): Float? {
+    if (width < MIN_WIDTH_WITH_TAGS_DP) return null
+    val usual = if (width < WIDE_DP) TAG_COLUMN_DP else width * WIDE_SHARE
+    val most = minOf(width * MOST_SHARE, width - 2 * EDGE_DP - MIN_APP_COLUMN_DP)
+    return maxOf(usual, minOf(favoritesWidth + TAG_MARGINS_DP, most))
+}
+
+private const val MIN_WIDTH_WITH_TAGS_DP = 160f
+private const val TAG_COLUMN_DP = 84f
+private const val WIDE_DP = 280f
+private const val WIDE_SHARE = 0.3f
+private const val MOST_SHARE = 0.45f
+
+/** Around a tag's name, both sides together. The same as in res/layout/widget_tag.xml. */
+private const val TAG_MARGINS_DP = 14f
+
 /** Ordinary names that are about as wide as a single word gets. */
 private val LONG_NAMES = listOf("Accrescent", "MegaGlass")
 
@@ -50,15 +73,35 @@ private const val UNKNOWN_COLUMN_DP = 76f
 /** The measured width and the drawn one can differ a little, with bold system text for example. */
 private const val TOLERANCE = 1.04f
 
-/** How one widget is laid out at its present width, with its text at [textSp]. */
-internal class WidgetShape(context: Context, widthDp: Int, val textSp: Float = TEXT_SP) {
+/**
+ * How one widget is laid out at its present width, or 0 if that isn't known,
+ * with its text at [textSp]. [severalTags]: it has a tag column, if that fits.
+ */
+internal class WidgetShape(context: Context, widthDp: Int, severalTags: Boolean, val textSp: Float = TEXT_SP) {
     private val metrics = context.resources.displayMetrics
     private val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp, metrics) }
+
+    private val boldPaint = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }
 
     /** In dp, with the system's text size taken in. */
     private fun measure(text: String): Float = paint.measureText(text) / metrics.density * TOLERANCE
 
-    private val appsWidth = widthDp - 2 * EDGE_DP
+    /** Every tag is measured in bold, so that selecting one never breaks its name elsewhere. */
+    private fun measureBold(text: String): Float = boldPaint.measureText(text) / metrics.density * TOLERANCE
+
+    /** In dp, or null without a tag column. */
+    val tagColumn: Float? = when {
+        !severalTags -> null
+        widthDp > 0 -> tagColumnWidth(widthDp.toFloat(), measureBold("Favorites"))
+        else -> TAG_COLUMN_DP
+    }
+
+    val tagColumnPx: Int = Math.round((tagColumn ?: 0f) * metrics.density)
+
+    /** It has several tags, but is too narrow to show them. */
+    val tooNarrowForTags: Boolean = severalTags && tagColumn == null
+
+    private val appsWidth = widthDp - 2 * EDGE_DP - (tagColumn ?: 0f)
 
     val columns: Int = if (widthDp > 0) appColumns(appsWidth, LONG_NAMES.maxOf(::measure)) else GridView.AUTO_FIT
 
@@ -66,11 +109,13 @@ internal class WidgetShape(context: Context, widthDp: Int, val textSp: Float = T
 
     fun appName(name: String): NameLines = nameLines(name, nameWidth, ::measure)
 
+    fun tagName(name: String): NameLines = nameLines(name, (tagColumn ?: TAG_COLUMN_DP) - TAG_MARGINS_DP, ::measureBold)
+
     companion object {
         const val TEXT_SP = 12f
 
         /** The width when the phone is held upright, which is the narrower one. */
-        fun of(context: Context, options: Bundle): WidgetShape =
-            WidgetShape(context, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH))
+        fun of(context: Context, options: Bundle, severalTags: Boolean): WidgetShape =
+            WidgetShape(context, options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), severalTags)
     }
 }
