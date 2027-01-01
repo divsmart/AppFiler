@@ -338,6 +338,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 - **What was tapped before is kept.** It was saved at once, so it moves with a renamed app, or follows the uninstall check (§2) like any other tag.
 - **What the person sees:** the sheet closes by itself, and the list shows the app with the tags it has now. In multi-select, the selection stays, without the app that left.
 - **Other undos stay.** Undoing a tag delete must still bring the tag back, with its hidden apps.
+- **Tags that arrive under the sheet.** The sheet also closes when a renamed app's tags are moved onto its app. That can happen when a refresh lists the new name but can't finish, and the sheet is opened before the next one. Its snapshot would lack those tags, and tapping one crashed AppFiler. (Found by the cloud review.)
 - A sheet doesn't open on an app that left the list just before the long-press.
 - **Tests:** instrumented (`SheetAppGoneTest`), with a made-up list of apps.
 

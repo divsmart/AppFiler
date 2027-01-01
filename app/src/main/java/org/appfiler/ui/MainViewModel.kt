@@ -245,6 +245,10 @@ class MainViewModel internal constructor(
                 // An app moved to a new activity, or gone: a snapshot taken
                 // before would put back rows under its old name.
                 if (result.remaps.isNotEmpty() || result.deletedPackages.isNotEmpty()) withUndoSlot { clear() }
+                // The new name can have a sheet open too, if an earlier
+                // refresh listed it but couldn't finish: its snapshot lacks
+                // the rows that have just arrived.
+                endSheetOf(result.remaps.values.toSet())
             }
             // A failed lookup leaves the query itself usable; a failed, empty
             // or implausible query doesn't, so the last good list stays on screen.
@@ -262,20 +266,20 @@ class MainViewModel internal constructor(
     }
 
     /**
-     * The apps in [gone] just left the list: renamed by an update, removed,
-     * disabled or archived. An open sheet on any of them holds their old
-     * names, so it closes here, before anything more can be written from it,
+     * The apps in [changed] just left the list (renamed by an update, removed,
+     * disabled or archived) or were given another name's tags. An open sheet on any of them holds their old
+     * names or rows, so it closes here, before anything more can be written from it,
      * and it offers no undo; nor does a sheet closed earlier. What was tapped
      * before is stored already, and moved with a renamed app. Runs on [worker].
      */
-    private fun endSheetOf(gone: Set<AppKey>) {
-        if (gone.isEmpty()) return
-        withUndoSlot { clearSheetUndoOf(gone) }
-        if (sheetEdits?.apps.orEmpty().none { it in gone }) return
+    private fun endSheetOf(changed: Set<AppKey>) {
+        if (changed.isEmpty()) return
+        withUndoSlot { clearSheetUndoOf(changed) }
+        if (sheetEdits?.apps.orEmpty().none { it in changed }) return
         sheetEdits = null
         sheetTarget = null
         // A sheet just opened on another app stays; its session is queued behind this.
-        _sheet.update { open -> open?.takeIf { it.header is SheetHeader.App && it.header.item.app.key !in gone } }
+        _sheet.update { open -> open?.takeIf { it.header is SheetHeader.App && it.header.item.app.key !in changed } }
     }
 
     /** The list as stored now, without asking the system again. Runs on [worker]. */

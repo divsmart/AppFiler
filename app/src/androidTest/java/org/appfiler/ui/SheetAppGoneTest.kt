@@ -47,9 +47,12 @@ class SheetAppGoneTest {
         @Volatile
         var keys = listOf(own, chat, maps)
 
+        @Volatile
+        var lookupFails = false
+
         override fun query() = QueryResult.Ok(keys.map { LaunchableApp(it, it.packageName) })
 
-        override fun lookup(packageName: String) =
+        override fun lookup(packageName: String) = if (lookupFails) PackageState.LookupFailed else
             if (keys.any { it.packageName == packageName }) PackageState.Installed(enabled = true, archived = false) else PackageState.NotFound
     }
 
@@ -167,6 +170,25 @@ class SheetAppGoneTest {
         assertNull(vm.undo.value)
         useTheOldSheet(games)
         assertEquals(setOf(renamed to "Games", maps to "Games"), rows())
+    }
+
+    /** The sheet can already be on the new name, if the refresh that first listed it couldn't finish. */
+    @Test
+    fun tagsMovedOntoTheSheetsAppEndTheSheet() {
+        open(chat)
+        val games = create("Games")
+        onMain { vm.closeSheet() }
+        settle()
+        system.lookupFails = true
+        change(own, renamed, maps)
+        open(renamed)
+        assertNotNull(vm.sheet.value)
+        system.lookupFails = false
+        change(own, renamed, maps)
+        // Checked before the tap: its snapshot has no Games, so a tap would add the tag twice and crash.
+        assertNull(vm.sheet.value)
+        useTheOldSheet(games)
+        assertEquals(setOf(renamed to "Games"), rows())
     }
 
     @Test
