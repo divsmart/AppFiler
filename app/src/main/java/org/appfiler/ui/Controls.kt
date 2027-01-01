@@ -136,30 +136,36 @@ fun FloatingAction(label: String, onClick: () -> Unit) {
  * text in the normal text colour. No fill, no outline and no tap, so it
  * doesn't look like a button.
  *
- * With [announce], TalkBack reads it when it appears. A live region is
- * announced when it changes, not reliably when it's new on screen, so its
- * description is set a moment later, once a closing tag sheet has gone.
+ * With [announce], TalkBack reads it when it appears.
  */
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier, announce: Boolean = false) {
-    var announced by remember { mutableStateOf(false) }
-    if (announce) {
-        LaunchedEffect(Unit) {
-            delay(HINT_ANNOUNCE_DELAY_MS)
-            announced = true
-        }
-    }
     Row(modifier = modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.width(4.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primaryContainer))
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(vertical = 4.dp).semantics {
-                if (announce) liveRegion = LiveRegionMode.Polite
-                if (announced) contentDescription = text
-            },
+            modifier = Modifier.padding(vertical = 4.dp).then(if (announce) Modifier.announced(text) else Modifier),
         )
+    }
+}
+
+/**
+ * TalkBack reads [text] when it appears. A live region is announced when it
+ * changes, not reliably when it's new on screen, so its description is set a
+ * moment later, once a closing tag sheet has gone.
+ */
+@Composable
+internal fun Modifier.announced(text: String): Modifier {
+    var announced by remember(text) { mutableStateOf(false) }
+    LaunchedEffect(text) {
+        delay(HINT_ANNOUNCE_DELAY_MS)
+        announced = true
+    }
+    return semantics {
+        liveRegion = LiveRegionMode.Polite
+        if (announced) contentDescription = text
     }
 }
 
