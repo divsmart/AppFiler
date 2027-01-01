@@ -54,7 +54,7 @@ These work in development builds. There's no release to download yet.
 
 ## Planned features
 
-**One widget, one tag or several.** Put a Banking widget, a Tools widget, a Church widget on your home screen, the way Apps2Org did: give a widget one tag and it shows that tag's apps as a plain grid. Or give one widget several tags, and it adds a vertical column of tabs down the side, with Favorites at the top. Tap an icon in the widget and the app opens. Your launcher stays untouched.
+**One widget, one tag or several.** Put a Banking widget, a Tools widget, a Church widget on your home screen, the way Apps2Org did: give a widget one tag and it shows that tag's apps as a plain grid. Or give one widget several tags, and it adds a vertical column of tabs down the side, in the order you choose. Tap an icon in the widget and the app opens. Your launcher stays untouched.
 
 **An "Other Apps" inbox.** Each time AppFiler opens, it checks for apps installed since last time. Anything not yet tagged waits in the inbox, so new installs are never lost.
 

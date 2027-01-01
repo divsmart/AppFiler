@@ -85,6 +85,8 @@ or build services that download anything.
 - New buttons and hints use the shared components in `ui/Controls.kt`, and
   every colour comes from AppFiler's own schemes in `ui/theme/Theme.kt`, never
   the wallpaper (DESIGN.md, "Look and feel").
+- A widget can't read `Theme.kt`, so its colours are copied in `res/values/` and
+  `res/values-night/`. `Theme.kt` is the source, and a test checks they match.
 
 ## Commits
 
