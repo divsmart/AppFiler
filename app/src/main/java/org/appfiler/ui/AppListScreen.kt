@@ -61,7 +61,15 @@ fun AppFilerApp(viewModel: MainViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val undo by viewModel.undo.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
+    val tagsLost by viewModel.tagsLost.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.LIST) }
+
+    // The message is on the list, so show the list, once per message.
+    var tagsLostShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(tagsLost) {
+        if (tagsLost != null && !tagsLostShown) screen = Screen.LIST
+        tagsLostShown = tagsLost != null
+    }
 
     when (screen) {
         Screen.LIST -> AppListScreen(viewModel, snackbars, onOpenTags = { screen = Screen.TAGS })
@@ -103,6 +111,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val sheet by viewModel.sheet.collectAsStateWithLifecycle()
     val selected by viewModel.filter.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val tagsLost by viewModel.tagsLost.collectAsStateWithLifecycle()
     val filter = resolveFilter(selected, state.tags)
     val guideFinished by viewModel.guideFinished.collectAsStateWithLifecycle()
     val viewedTag = (filter as? Filter.Tag)?.let { f -> state.tags.firstOrNull { it.id == f.id } }
@@ -143,6 +152,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val talkBack = rememberTalkBackOn()
     // The list keeps its place by row, so a card added above would be out of sight.
     LaunchedEffect(guide) { if (guide != null) list.scrollToItem(0) }
+    LaunchedEffect(tagsLost) { if (tagsLost != null) list.scrollToItem(0) }
 
     // Back leaves multi-select before it leaves the app.
     BackHandler(enabled = selection != null) { viewModel.cancelSelection() }
@@ -210,6 +220,9 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         snackbarHost = { SnackbarHost(snackbars) },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize(), state = list, contentPadding = padding) {
+            tagsLost?.let { lost ->
+                item(key = "tags-lost") { TagsLostMessage(lost, onClose = viewModel::closeTagsLost) }
+            }
             if (state.refreshFailed) {
                 item(key = "refresh-failed") { RefreshFailed(onRetry = viewModel::retry) }
             }
@@ -298,6 +311,27 @@ private fun rowKey(key: AppKey): Any = "${key.packageName}/${key.activityName}"
 
 /** A hint above the rows of a list. */
 internal val HintPadding = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+
+/** "Your tags couldn't be read…", until it's closed. Announced by TalkBack when it appears. */
+@Composable
+internal fun TagsLostMessage(lost: TagsLost, onClose: () -> Unit) {
+    val text = stringResource(
+        when (lost) {
+            TagsLost.STARTED_AGAIN -> R.string.tags_lost
+            TagsLost.NEW_TAGS_NOT_KEPT -> R.string.tags_lost_not_kept
+        },
+    )
+    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(end = 8.dp).announced(text),
+            )
+            TextAction(stringResource(R.string.close), onClose, Modifier.align(Alignment.End))
+        }
+    }
+}
 
 /** "Couldn't read the list of apps", with "Try again". Announced by TalkBack when it appears. */
 @Composable

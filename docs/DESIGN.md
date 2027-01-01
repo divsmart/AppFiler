@@ -49,6 +49,8 @@ API 26 is the floor because three things the design depends on arrived in it: `P
 
 Storage is Room 2.x (AndroidX) in the app's private storage, with its code generated at build time by KSP. The database schema is exported and versioned from the first release. Every schema change ships with a migration and a test that it keeps existing tags, and destructive migrations are never used.
 
+**A damaged database is kept, never deleted.** If SQLite reports the database as damaged, at opening or later, AppFiler moves it aside, with the files SQLite keeps beside it. They stay in the same private folder, which the backup rules exclude, under a name with the date and time. An earlier one is never overwritten. AppFiler then starts again with an empty database, and a message at the top of the list says so until the person closes it. It says the damaged file has been kept, and doesn't promise that the tags can be recovered. If the files can't be moved, they stay where they are, and AppFiler works from memory: the message then also says that new tags will be lost. AppFiler never removes the kept files. They go when it's uninstalled or its storage is cleared.
+
 ## How things work
 
 **Finding apps.** Query the package manager for activities matching `MAIN`/`LAUNCHER`. That's every app with a launcher icon, and nothing else. Apps with no launcher activity never appear, and the README says so, so nobody expects more.
@@ -198,6 +200,7 @@ Each milestone ends with a working build installed on a real phone, and the hard
 - **2027-01-01: the tag carries into multi-select, and cancelling a selection can be undone.** A first-time user test showed that, after making a tag and selecting more apps, it wasn't clear which tag they would get, and that ✕ lost the selection. See "Interaction design", and step 12a in `docs/plans/milestone-2.md`.
 - **2027-01-01: AppFiler's own colours, not the wallpaper's.** This replaces the dynamic colour chosen on 2026-12-30, so that the whole app has one look. See "Look and feel".
 - **2027-01-01: a beginner's guide.** This replaces "no tour", decided on 2026-12-30. There's still no welcome screen. The first user test is why: with only one-line hints, a first-time user couldn't tell which tag the apps they were selecting would get, and lost the selection by tapping ✕. Step 12a fixed those two points; the guide shows the whole way through. The guide points at the real controls while the person does the real thing, so there's nothing to read first and remember. It also covers the "first-run explanation" planned for milestone 7, which is dropped from there. See "First use", and step 12b in `docs/plans/milestone-2.md`.
+- **2027-01-01: a damaged database is kept.** The SQLite library AppFiler ships deletes a damaged database by default. Nothing else holds a copy of the tags, so AppFiler sets it aside instead and tells the person. See "Data model".
 
 ## Release and signing
 

@@ -156,4 +156,11 @@
     <!-- The list couldn't be read. Stored tags are untouched. -->
     <string name="refresh_failed">Couldn\'t read the list of apps</string>
     <string name="try_again">Try again</string>
+
+    <!-- At the top of the list, after the file that holds the tags was found damaged. It doesn't promise that they can be recovered. -->
+    <string name="tags_lost">Your tags couldn\'t be read, because the file that holds them is damaged. AppFiler has started again without them. The damaged file has been kept on this phone.</string>
+    <!-- The same, when no new file could be made for the tags. -->
+    <string name="tags_lost_not_kept">Your tags couldn\'t be read, because the file that holds them is damaged. AppFiler has started again without them. The damaged file has been kept on this phone. New tags can\'t be saved for now: they\'ll be lost when AppFiler stops.</string>
+    <!-- Closes that message. -->
+    <string name="close">Close</string>
 </resources>

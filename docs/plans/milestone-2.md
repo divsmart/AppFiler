@@ -886,7 +886,19 @@ Two findings were left as they are, by the maintainer's choice: `Guide.kt` uses 
 
 ### Required before the first alpha: a damaged database
 
-Found by a code review on 2027-01-01, and not built yet. If SQLite reports that the database is damaged, the SQLite library AppFiler ships deletes the file, and AppFiler starts again empty without a word. Nothing else holds a copy of the tags, by design. **Before the first alpha**, AppFiler must set the damaged file aside instead, and tell the person what happened. It must never delete it silently.
+Found by a code review on 2027-01-01, and built the same day. The SQLite library AppFiler ships deletes a database that SQLite reports as damaged, and AppFiler started again empty without a word. Nothing else holds a copy of the tags, by design.
+
+- **Never deleted.** `KeepDamagedFactory` replaces the library's reaction to damage: it only notes it. The operation that failed ends first, then `AppFilerDatabase.startAgain` moves the files, closes the old database and opens a new one. In that order, because closing first can change the files. One change is SQLite's own: if opening fails, it writes a left-over `-wal` into the database as it closes it, before AppFiler can move them. Nothing in it is lost.
+- **Where they go.** `databases/appfiler.db` becomes `databases/appfiler-damaged-2027-01-01-101500.db`, with its `-wal` and `-shm`, and its `-journal` on phones where Room uses one. If the name is taken, `-2` is added. If one file can't be moved, those already moved go back.
+- **If they can't be moved,** AppFiler uses a database in memory until it stops, and tries again at the next start. The damaged database is then left open, since closing it could change the files. It does the same if a new database is damaged before it was ever read, so a failing phone can't fill up with damaged files.
+- **In the app.** Everything in `MainViewModel` that reads or writes tags goes through `withTags`. What was being done is dropped, not repeated: it was about tags that are gone. The tag sheet, the selection and the pending undo go too.
+- **The message** is at the top of the list, in every view, until it's closed. Whether it's due is read from the kept files, so it isn't lost if Android stops AppFiler. Only the names of the files the person was told about are stored, in `damaged.xml`.
+- **What isn't covered.** Only damage that SQLite reports. A file emptied to zero bytes looks like a new database to SQLite, which reports nothing.
+- **Tests:** `DamagedFilesTest` (JVM) for the moves; `DamagedDatabaseTest` (on the phone) damages the real file, at opening in three ways and in use in six, and checks the kept file against the damaged one, byte for byte.
+- **Results (2027-01-01, on the Pixel):** all 157 JVM tests and 106 instrumented tests pass, lint gives the same one warning, and the release APK and its merged manifest have no permissions. Checked on screen with a damaged file: the message shows, stays after a restart, and doesn't come back once closed. Not checked: Android versions other than the Pixel's.
+- **To check during the alpha, with TalkBack:** the person who uses TalkBack daily also tries this message. It should be read aloud when it appears, and "Close" should be easy to reach and should close it.
+
+No schema change, dependency or permission.
 
 ## 9. Check against the hard constraints
 
@@ -900,7 +912,7 @@ Checked against every hard constraint in DESIGN.md, and the rules in CLAUDE.md t
 | No proprietary dependencies. What ships is Kotlin, AndroidX and Compose only, Apache 2.0; build and test tools may use other free, GPL-compatible licences, or JUnit's EPL-1.0 | The APK gains only AndroidX Room and androidx.sqlite (Apache 2.0). Build and test tools add BSD-3-Clause and MIT artifacts, and JUnit (EPL-1.0), none of them shipped, all approved. | §7; step 13 classpath diff |
 | No new dependency without approval | Everything is listed in §7 and approved. Steps 3 and 4 stop if a resolved tree has anything more. | Steps 3, 4 and 13 |
 | No self-updating code | Nothing downloads or checks for anything. | — |
-| `allowBackup="false"` and data-extraction rules excluding everything | Unchanged. The Room database and its WAL files are in the excluded `database` domain. One SharedPreferences file is added, `guide.xml` (step 12b). It holds one integer, how far the beginner's guide got, and no tags or app names. It's in the `sharedpref` domain, which the rules already exclude. | Step 13, point 4 |
+| `allowBackup="false"` and data-extraction rules excluding everything | Unchanged. The Room database and its WAL files are in the excluded `database` domain. Two SharedPreferences files are added. `guide.xml` (step 12b) holds one integer, how far the beginner's guide got, and no tags or app names. It's in the `sharedpref` domain, which the rules already exclude. Damaged databases are kept in the `database` domain, and `damaged.xml`, which holds only their file names, is in `sharedpref`: both excluded. | Step 13, point 4 |
 | No data leaves the app except a user-started export | No export in milestone 2. Opening an app sends only an intent naming its launcher activity. | — |
 | Builds stay offline (CLAUDE.md) | The KSP plugin and Room come from Maven Central and Google's repository, already configured. No Plugin Portal. Room's `sqlite-jdbc` unpacks a bundled native library at build time and downloads nothing. Lint's network checks stay off. | Step 4 |
 | `ContextCompat.registerReceiver(…, RECEIVER_NOT_EXPORTED)` not used (CLAUDE.md) | `LauncherApps.Callback` isn't a broadcast receiver. | Code review of step 7 |

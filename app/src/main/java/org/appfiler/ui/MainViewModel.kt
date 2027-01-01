@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +32,7 @@ import org.appfiler.apps.UninstallCheck
 import org.appfiler.data.AppFilerDatabase
 import org.appfiler.data.AppKey
 import org.appfiler.data.AppTagEntity
+import org.appfiler.data.DamageNotice
 import org.appfiler.data.Move
 import org.appfiler.data.SheetEdits
 import org.appfiler.data.TagEntity
@@ -58,6 +60,15 @@ data class AppListState(
     /** How many apps carry each tag, hidden ones included. */
     val appCounts: Map<Long, Int> = emptyMap(),
 )
+
+/** What the message after a damaged database says. In both cases, the damaged file is kept. */
+enum class TagsLost {
+    /** AppFiler has started again with an empty database. */
+    STARTED_AGAIN,
+
+    /** The same, but the new database is only in memory. */
+    NEW_TAGS_NOT_KEPT,
+}
 
 /** Apps in alphabetical order for the user's language: accents and case sort as people expect. */
 fun sortApps(apps: List<LaunchableApp>, collator: Collator): List<LaunchableApp> =
@@ -102,7 +113,9 @@ class MainViewModel internal constructor(
     /** The one Android uses, by reflection. The other lets tests stand in for the system's list of apps. */
     constructor(application: Application, saved: SavedStateHandle) : this(application, saved, InstalledApps(application))
 
-    private val repository = TagRepository(AppFilerDatabase.get(application))
+    /** Both replaced by [startAgain], and only touched on [worker]. */
+    private var database = AppFilerDatabase.get(application)
+    private var repository = TagRepository(database)
     private val uninstallCheck = UninstallCheck(AppReconciler(installed.ownPackage), SystemClock::elapsedRealtime)
 
     /**
@@ -114,6 +127,11 @@ class MainViewModel internal constructor(
 
     private val _state = MutableStateFlow(AppListState())
     val state: StateFlow<AppListState> = _state.asStateFlow()
+
+    private val damageNotice = DamageNotice(application)
+    private val _tagsLost = MutableStateFlow<TagsLost?>(null)
+    /** The message at the top of the list after the database was found damaged, until it's closed. Changed on the main thread. */
+    val tagsLost: StateFlow<TagsLost?> = _tagsLost.asStateFlow()
 
     private val _sheet = MutableStateFlow<SheetUi?>(null)
     /** The open tag sheet, or null. */
@@ -143,6 +161,55 @@ class MainViewModel internal constructor(
         viewModelScope.launch {
             val stored = withContext(worker) { guideStore.load() }
             if (_guideFinished.value == null) _guideFinished.value = stored
+        }
+        viewModelScope.launch { _tagsLost.value = withContext(worker) { tagsLostNow() } }
+    }
+
+    /** Runs on [worker]. */
+    private fun tagsLostNow(): TagsLost? = when {
+        database.temporary -> TagsLost.NEW_TAGS_NOT_KEPT
+        damageNotice.isDue() -> TagsLost.STARTED_AGAIN
+        else -> null
+    }
+
+    /** "Close" on that message. */
+    fun closeTagsLost() {
+        _tagsLost.value = null
+        viewModelScope.launch(worker) { damageNotice.close() }
+    }
+
+    /**
+     * Runs [block] on [worker]. Everything that reads or writes tags goes
+     * through here. If SQLite finds the database damaged, AppFiler starts
+     * again with an empty one, and the caller's coroutine ends quietly:
+     * what it was doing was about tags that are no longer there.
+     */
+    private suspend fun <T> withTags(block: suspend CoroutineScope.() -> T): T = withContext(worker) {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is CancellationException || !database.isDamaged(e)) throw e
+            startAgain()
+            throw CancellationException("The database was damaged", e)
+        }
+    }
+
+    /** Sets the damaged database aside, and forgets everything that came from it. Runs on [worker]. */
+    private fun startAgain() {
+        database = AppFilerDatabase.startAgain(getApplication(), database)
+        repository = TagRepository(database)
+        // Their tag ids mean nothing in the new database, or another tag.
+        withUndoSlot { clear() }
+        sheetEdits = null
+        sheetTarget = null
+        uninstallCheck.onStop()
+        val lost = tagsLostNow()
+        viewModelScope.launch {
+            _sheet.value = null
+            _selection.value = null
+            _tagsLost.value = lost
+            val onScreen = session
+            if (onScreen != null) onScreen.launch { refresh() } else show(withTags { buildState() })
         }
     }
 
@@ -229,7 +296,7 @@ class MainViewModel internal constructor(
     }
 
     private suspend fun refresh() {
-        val next = withContext(worker) {
+        val next = withTags {
             val query = installed.query()
             val result = uninstallCheck.refresh(
                 query, repository.storedApps(), installed::lookup, repository.lastOnOtherStorage(),
@@ -285,6 +352,7 @@ class MainViewModel internal constructor(
         val tags = repository.tags()
         val assignments = repository.assignments()
         val tagNames = tagNamesByApp(tags, assignments)
+        database.proven()
         val apps = sortApps(lastApps, Collator.getInstance()).map { AppListItem(it, tagNames[it.key].orEmpty()) }
         return AppListState(
             loaded = true,
@@ -304,7 +372,7 @@ class MainViewModel internal constructor(
      */
     private fun write(readsOnly: Boolean = false, write: () -> Unit) {
         viewModelScope.launch {
-            val (list, sheet) = withContext(worker) {
+            val (list, sheet) = withTags {
                 if (!readsOnly) withUndoSlot { clear() }
                 write()
                 val list = buildState()
@@ -365,8 +433,8 @@ class MainViewModel internal constructor(
     /** Delete happens at once; the snackbar offers undo: "Deleted Games (12 apps)". A tag that has just gone is left alone. */
     fun deleteTag(tag: TagEntity) {
         viewModelScope.launch {
-            val list = withContext(worker) {
-                if (!exists(tag)) return@withContext buildState()
+            val list = withTags {
+                if (!exists(tag)) return@withTags buildState()
                 val count = repository.assignments().count { it.tagId == tag.id }
                 val undo = repository.deleteTag(tag.id)
                 offerUndo(UndoMessage.TagDeleted(tag.name, count) to undo)
@@ -459,11 +527,11 @@ class MainViewModel internal constructor(
         val tagId = selected.carriedTag ?: return
         _selection.value = null
         viewModelScope.launch {
-            val (added, list) = withContext(worker) {
+            val (added, list) = withTags {
                 val before = buildState()
                 val tag = before.tags.firstOrNull { it.id == tagId }
                 val apps = appsLackingTag(selected.apps, before.apps, before.tagApps[tagId].orEmpty())
-                if (tag == null || apps.isEmpty()) return@withContext false to before
+                if (tag == null || apps.isEmpty()) return@withTags false to before
                 offerUndo(UndoMessage.AddedToTag(tag.name, apps.size) to repository.addTag(apps, tagId))
                 true to buildState()
             }
@@ -483,7 +551,7 @@ class MainViewModel internal constructor(
         // At once, so a Cancel tapped meanwhile can't replace this undo.
         _selection.value = null
         viewModelScope.launch {
-            val list = withContext(worker) {
+            val list = withTags {
                 val had = repository.assignments().filter { it.tagId == tag.id }
                     .mapTo(HashSet()) { AppKey(it.packageName, it.activityName) }
                 val apps = selected.filter { it in had }
@@ -506,7 +574,7 @@ class MainViewModel internal constructor(
      */
     fun moveApp(tagId: Long, key: AppKey, move: Move) {
         viewModelScope.launch {
-            val list = withContext(worker) {
+            val list = withTags {
                 val (moved, after) = moveAppNow(tagId, key, move)
                 offerUndo(moved?.let { UndoMessage.Moved(it.label, it.position) to it.undo })
                 after
@@ -544,54 +612,66 @@ class MainViewModel internal constructor(
      */
     fun dropApp(tagId: Long, key: AppKey, expected: List<AppKey>, to: Int, done: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
-                val before = buildState()
-                val shown = before.tagApps[tagId].orEmpty().map { it.app.key }
-                val from = shown.indexOf(key)
-                if (shown != expected || from < 0 || to !in shown.indices || from == to) {
-                    return@withContext null to before
+            var moved = false
+            try {
+                val (offer, list) = withTags {
+                    val before = buildState()
+                    val shown = before.tagApps[tagId].orEmpty().map { it.app.key }
+                    val from = shown.indexOf(key)
+                    if (shown != expected || from < 0 || to !in shown.indices || from == to) {
+                        return@withTags null to before
+                    }
+                    val present = lastApps.mapTo(HashSet()) { it.key }
+                    val undo = repository.moveAppTo(tagId, key, to) { it in present }
+                    val list = buildState()
+                    val after = list.tagApps[tagId].orEmpty()
+                    val item = after.firstOrNull { it.app.key == key }
+                    val offer = item?.let { UndoMessage.Moved(it.app.label, after.indexOf(it) + 1) to undo }
+                    offerUndo(offer)
+                    offer to list
                 }
-                val present = lastApps.mapTo(HashSet()) { it.key }
-                val undo = repository.moveAppTo(tagId, key, to) { it in present }
-                val list = buildState()
-                val after = list.tagApps[tagId].orEmpty()
-                val item = after.firstOrNull { it.app.key == key }
-                val offer = item?.let { UndoMessage.Moved(it.app.label, after.indexOf(it) + 1) to undo }
-                offerUndo(offer)
-                offer to list
+                show(list)
+                moved = offer != null
+            } finally {
+                // Also when the database was damaged, or the drag would never settle.
+                done(moved)
             }
-            show(list)
-            done(offer != null)
         }
     }
 
     /** A drag dropped a tag at index [to] of the list of tags. Like [dropApp]: checked against [expected], one undo. */
     fun dropTag(tagId: Long, expected: List<Long>, to: Int, done: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val (offer, list) = withContext(worker) {
-                val before = buildState()
-                val ids = before.tags.map { it.id }
-                val from = ids.indexOf(tagId)
-                if (ids != expected || from < 0 || to !in ids.indices || from == to) {
-                    return@withContext null to before
+            var moved = false
+            try {
+                val (offer, list) = withTags {
+                    val before = buildState()
+                    val ids = before.tags.map { it.id }
+                    val from = ids.indexOf(tagId)
+                    if (ids != expected || from < 0 || to !in ids.indices || from == to) {
+                        return@withTags null to before
+                    }
+                    val undo = repository.moveTagTo(tagId, to)
+                    val list = buildState()
+                    val index = list.tags.indexOfFirst { it.id == tagId }
+                    val offer = UndoMessage.Moved(list.tags[index].name, index + 1) to undo
+                    offerUndo(offer)
+                    offer to list
                 }
-                val undo = repository.moveTagTo(tagId, to)
-                val list = buildState()
-                val index = list.tags.indexOfFirst { it.id == tagId }
-                val offer = UndoMessage.Moved(list.tags[index].name, index + 1) to undo
-                offerUndo(offer)
-                offer to list
+                show(list)
+                moved = offer != null
+            } finally {
+                // Also when the database was damaged, or the drag would never settle.
+                done(moved)
             }
-            show(list)
-            done(offer != null)
         }
     }
 
     /** Moves a tag in the list of tags, by menu or TalkBack action, with undo. */
     fun moveTag(tag: TagEntity, move: Move) {
         viewModelScope.launch {
-            val list = withContext(worker) {
-                if (!exists(tag)) return@withContext buildState()
+            val list = withTags {
+                if (!exists(tag)) return@withTags buildState()
                 val undo = repository.moveTag(tag.id, move)
                 val after = buildState()
                 val index = after.tags.indexOfFirst { it.id == tag.id }
@@ -614,7 +694,7 @@ class MainViewModel internal constructor(
         val app = (_sheet.value?.header as? SheetHeader.App)?.item ?: return
         _sheet.update { null }
         viewModelScope.launch {
-            val list = withContext(worker) {
+            val list = withTags {
                 val sheet = endSheet()
                 val (moved, after) = moveAppNow(tagId, app.app.key, move)
                 val offer = when {
@@ -666,7 +746,7 @@ class MainViewModel internal constructor(
         _sheet.update { null }
         val carried = _selection.value?.carriedTag
         viewModelScope.launch {
-            val ended = withContext(worker) { endSheet()?.also { offerUndo(it.message to it.undo, it.apps) } }
+            val ended = withTags { endSheet()?.also { offerUndo(it.message to it.undo, it.apps) } }
             // "Choose other tags" can add the carried tag too, which is step 4 of the guide.
             if (ended?.forSelection == true && carried in ended.addedTags) finishGuideStep(GuideStep.ADD_TO_APPS)
             if (ended?.forSelection == true) _selection.update { selectionAfterSheet(it, changed = true) }
@@ -711,8 +791,8 @@ class MainViewModel internal constructor(
      */
     fun undo(id: Long) {
         viewModelScope.launch {
-            val (target, list, sheet) = withContext(worker) {
-                val target = withUndoSlot { take(id) } ?: return@withContext null
+            val (target, list, sheet) = withTags {
+                val target = withUndoSlot { take(id) } ?: return@withTags null
                 if (target is UndoTarget.Write) repository.undo(target.action)
                 val list = buildState()
                 Triple(target, list, sheetUi(list))
