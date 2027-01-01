@@ -347,8 +347,16 @@ class MainViewModel internal constructor(
         }
     }
 
-    /** Rename, from the Tags screen. A case-only rename is allowed. */
-    fun renameTag(tag: TagEntity, name: TagNameResult.Valid) = write {
+    /** Whether the tag is still there: a tap just before may have deleted it. Runs on [worker]. */
+    private fun exists(tag: TagEntity) = repository.tags().any { it.id == tag.id }
+
+    /**
+     * Rename, from the Tags screen. A case-only rename is allowed. If the tag
+     * has just gone, nothing is written and the pending undo stays.
+     */
+    fun renameTag(tag: TagEntity, name: TagNameResult.Valid) = write(readsOnly = true) {
+        if (!exists(tag)) return@write
+        withUndoSlot { clear() }
         try {
             repository.renameTag(tag.id, name)
         } catch (e: SQLiteConstraintException) {
@@ -356,10 +364,11 @@ class MainViewModel internal constructor(
         }
     }
 
-    /** Delete happens at once; the snackbar offers undo: "Deleted Games (12 apps)". */
+    /** Delete happens at once; the snackbar offers undo: "Deleted Games (12 apps)". A tag that has just gone is left alone. */
     fun deleteTag(tag: TagEntity) {
         viewModelScope.launch {
             val list = withContext(worker) {
+                if (!exists(tag)) return@withContext buildState()
                 val count = repository.assignments().count { it.tagId == tag.id }
                 val undo = repository.deleteTag(tag.id)
                 offerUndo(UndoMessage.TagDeleted(tag.name, count) to undo)
@@ -584,7 +593,7 @@ class MainViewModel internal constructor(
     fun moveTag(tag: TagEntity, move: Move) {
         viewModelScope.launch {
             val list = withContext(worker) {
-                if (repository.tags().none { it.id == tag.id }) return@withContext buildState()
+                if (!exists(tag)) return@withContext buildState()
                 val undo = repository.moveTag(tag.id, move)
                 val after = buildState()
                 val index = after.tags.indexOfFirst { it.id == tag.id }
