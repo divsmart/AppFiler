@@ -108,6 +108,8 @@ The aim: organizing should be close to effortless. The user should rarely have t
 
 **Accessible alternatives.** Every drag action has a menu equivalent for people who can't drag easily or use a screen reader. The tag sheet (on long-press) and the tag actions offer "Move up", "Move down", "Move to top" and "Move to bottom", and TalkBack offers the same as custom actions.
 
+**Tagging with TalkBack.** Every app row has a "Tag" action in TalkBack's actions, first in the list, which opens the tag sheet. Nobody has to double-tap and hold. When TalkBack is on, the guide's first card and the list's hints describe that action instead of a long-press.
+
 **Accessibility.** AppFiler follows the system theme, light or dark, in its own colours (see "Look and feel"), and the system font size, with nothing cut off at the largest size. Touch targets are at least 48dp. Every control has a TalkBack label, and a selection or a change is announced.
 
 **User choices win.** Tags the user sets or removes by hand are never overridden by rules or categories. Each tag on an app records where it came from: user, rule or category.

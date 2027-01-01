@@ -5,10 +5,15 @@
 
     <!-- First use: shown above the list while no app has a tag. -->
     <string name="hint_long_press">Long-press an app to tag it.</string>
+    <!-- The same when TalkBack is on. "Actions" is the name of an item in TalkBack's own menu, and "Tag" is tag_action. -->
+    <string name="hint_long_press_talkback">To tag an app, open the TalkBack menu on it (swipe down then right), then choose Actions, then Tag.</string>
 
     <!-- The beginner's guide: four cards, each just above the control it points at.
          %1$s is the tag's name, except in guide_step and guide_card_description. -->
     <string name="guide_hold">Press and hold an app</string>
+    <!-- Instead of that, when TalkBack is on: a title, and how to do it (no full stop at the end). -->
+    <string name="guide_hold_talkback">Tag an app</string>
+    <string name="guide_hold_talkback_how">Open the TalkBack menu on an app (swipe down then right), then choose Actions, then Tag</string>
     <string name="guide_first_tag">Make your first tag</string>
     <string name="guide_first_tag_example">For example, Games</string>
     <string name="guide_choose_tag">Tap a tag, or make a new one</string>
@@ -29,6 +34,8 @@
     <string name="open_app_failed">Couldn\'t open %1$s</string>
     <!-- TalkBack: "Double-tap and hold to tag". -->
     <string name="tag_app">tag</string>
+    <!-- In TalkBack's list of actions for an app row: opens the tag sheet. -->
+    <string name="tag_action">Tag</string>
 
     <!-- The tag sheet. -->
     <string name="sheet_instructions">Tap a tag to add or remove it.</string>
@@ -108,6 +115,8 @@
     <!-- The filter row and tag views. -->
     <string name="filter_all">All</string>
     <string name="empty_tag">No apps have this tag yet. Long-press an app in All to add it.</string>
+    <!-- The same when TalkBack is on. -->
+    <string name="empty_tag_talkback">No apps have this tag yet. In All, open the TalkBack menu on an app (swipe down then right), then choose Actions, then Tag.</string>
 
     <!-- The Tags screen. -->
     <string name="tags_button">Tags</string>

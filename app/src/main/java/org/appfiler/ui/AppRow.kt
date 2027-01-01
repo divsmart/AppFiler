@@ -56,7 +56,10 @@ import org.appfiler.data.AppKey
  *
  * [tags] are the tags shown and read: in a tag's view, all but that tag.
  *
- * [actions] are TalkBack custom actions, such as the moves in a tag view.
+ * TalkBack also offers "Tag" as a custom action, first in the list, which
+ * does what a long-press does: double-tap and hold is easy to miss. Not in
+ * multi-select. [actions] are the custom actions after it, such as the moves
+ * in a tag view.
  *
  * [trailing], such as a drag handle, sits at the end of the row, outside the
  * part that's tapped, long-pressed and read as one item: its touches and its
@@ -99,6 +102,12 @@ fun AppRow(
                 onLongClick = onToggle,
             )
     }
+    val tagLabel = stringResource(R.string.tag_action)
+    val allActions = if (selected == null) {
+        listOf(CustomAccessibilityAction(tagLabel) { onLongPress(); true }) + actions
+    } else {
+        actions
+    }
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             modifier = Modifier
@@ -107,7 +116,7 @@ fun AppRow(
                 .then(clicks)
                 .semantics(mergeDescendants = true) {
                     contentDescription = description
-                    if (actions.isNotEmpty()) customActions = actions
+                    if (allActions.isNotEmpty()) customActions = allActions
                     if (selected != null) {
                         role = Role.Checkbox
                         toggleableState = ToggleableState(selected)

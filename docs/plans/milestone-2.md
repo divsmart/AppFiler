@@ -274,6 +274,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 - **"Skip for now"**, on every card, sets the number to 4. The **"?"** button next to "Tags", read as "Show the guide", sets it back to 0, selects All and scrolls to the top.
 - While a card shows, the hint it replaces is hidden: the list's at step 1, the bottom bar's at step 4.
 - **TalkBack** announces a card when it appears, and reads it, then "Skip for now", then the control.
+- **With TalkBack on**, card 1 doesn't say "Press and hold". It says "Tag an app", and under it "Open the TalkBack menu on an app (swipe down then right), then choose Actions, then Tag". The list's hints name the "Tag" action in the same way, instead of a long-press. (Step 13a.)
 - **Large text:** the cards on the list and in the sheet scroll with the rest, and step 3 scrolls into view when it appears. In multi-select the bottom bar takes at most half the screen while it has a card, and the card scrolls inside it, so the buttons and some apps stay in sight.
 - **Short screens** (under 480dp high, such as a phone held sideways): card 4 would be squashed to a sliver, so the one-line hint shows there instead. The step still counts when it's done.
   In multi-select there, the top bar's "Cancel", count and actions share one line, and so do the hint and the buttons at the bottom, so at least two apps stay in sight at the normal font size. Whatever doesn't fit wraps onto another line. (Step 13.)
@@ -356,7 +357,7 @@ There's one activity and no navigation library. Screens are switched by state, a
 - Delete happens at once, with an "Undo" snackbar: "Deleted Games (12 apps)". There's no "Are you sure?".
 - A "New tag" button.
 
-**Undo.** A snackbar with "Undo", `SnackbarDuration.Long`. Material 3 lengthens snackbar timeouts to follow the system's "Time to take action" accessibility setting. Whether "Undo" can be reached with TalkBack before the snackbar goes is **checked on the Pixel, not assumed**. If it can't, I'll report back before changing anything.
+**Undo.** A snackbar with "Undo", `SnackbarDuration.Long`. Material 3 lengthens snackbar timeouts to follow the system's "Time to take action" accessibility setting. Whether "Undo" can be reached with TalkBack before the snackbar goes is **still to be checked, not assumed** (step 13). If it can't, I'll report back before changing anything.
 
 **Accessibility (decision 7).**
 
@@ -367,6 +368,7 @@ There's one activity and no navigation library. Screens are switched by state, a
   - Every icon-only button has a `contentDescription` from `strings.xml`.
   - An app row is read as one item: "Signal. Tags: Chat, Work." In a tag's view it names only the other tags, like the row itself: "Signal. Tags: Work." in Chat.
   - A tag chip in the sheet is a tri-state toggle, read as "Games, checked", "not checked" or "partially checked".
+  - **"Tag" is a custom action on every app row**, in All and in a tag's view, first in the list, before the moves. It opens the tag sheet, as a long-press does, so tagging never depends on double-tap and hold. It isn't offered in multi-select. (Step 13a.)
   - In selection mode, each row reads its selected state, and "N selected" is a polite live region, so changes are announced. The hint in the bottom bar is announced when it appears.
   - The failed-query message is announced too.
 - **A menu equivalent for every drag.** Reordering apps in a tag and reordering tags each have "Move up", "Move down", "Move to top" and "Move to bottom", in the sheets above and as `semantics { customActions }` on the row. TalkBack users get them from the actions menu without dragging or long-pressing.
@@ -821,7 +823,8 @@ No new code. Any fix this step turns up is its own commit, with its own diff for
   | Uninstalled, AppFiler leaves first | Passed: hidden, nothing deleted, tags and position back once reinstalled |
   | Reinstalled within the 5 seconds | Passed: same tags, same position |
   | AppFiler's own update (`adb install -r` of a newer debug build) | Passed: every stored row identical |
-  | Reboot; real store update | Not run: the maintainer's |
+  | Reboot | Passed, checked by the maintainer: every tag still there |
+  | Real store update | Not run: the maintainer's |
 
 - **The hidden slot (step 12):** passed. With the test app disabled, another app was dragged past its slot. Enabled again, it was back in the same slot.
 - **Largest font and display size, dark mode, 20-character tag names:** passed on the list, a tag's view, the tag sheet, multi-select, the Tags screen and its dialogs, and the guide's four cards. Everything wraps or scrolls, and one whole app stays in sight above card 4.
@@ -830,7 +833,19 @@ No new code. Any fix this step turns up is its own commit, with its own diff for
 - **Fixed, each to be its own commit:**
   - Held sideways, multi-select showed no whole app while the hint was up. Now at least two whole apps show, with and without a carried tag, in All and in a tag's view, at font sizes 1.0 and 1.15, and with a 20-character tag name. Until the tag sheet's Undo message goes (about 10 seconds), it covers part of the second one. At the largest font and display size held sideways, every button stays whole and in reach, but All shows about one app, and a tag's view none, while the hint is up.
   - A tag's view could open scrolled past its first app: All and the tags shared one scroll position. Each view now opens at its first app, so going back to All also starts at the top.
-- **Still to do, by hand:** the TalkBack pass and the TalkBack checks above, the reboot row, the real store update, and release over release.
+- **TalkBack: not done.** The maintainer couldn't complete these checks by hand. The TalkBack pass, the TalkBack checks above, and every "with TalkBack" check in steps 10 to 12b are left to someone who uses TalkBack daily, during the alpha. Until then, AppFiler doesn't count as tested with TalkBack. The one thing checked is the "Tag" action, through Android's accessibility API (step 13a).
+- **Still to do, by hand:** the real store update, and release over release.
+
+### Step 13a: Tagging with TalkBack
+
+Added by the maintainer on 2027-01-01. When the maintainer tried TalkBack for step 13, rows were read aloud, but double-tap and hold didn't open the tag sheet.
+
+- **What was found.** Read through Android's accessibility API on the Pixel, with TalkBack off, a row was already long-clickable, with the label "tag", and performing that action opened the sheet. So nothing wrong was found in AppFiler, and the gesture itself is the likely cause. That isn't proven: the gesture can't be simulated without TalkBack.
+- **What changed anyway.** "Tag" is a custom action on every app row, and with TalkBack on, card 1 and the list's hints explain it (§6, "The guide" and "TalkBack labels"). That includes the line in an empty tag's view, which also said "Long-press". "TalkBack on" means the system's touch exploration is on, and the wording follows it at once. No schema change, dependency or permission.
+- **Files:** `ui/TalkBack.kt` (new), `ui/AppRow.kt`, `ui/AppListScreen.kt`, `strings.xml`, `CHANGELOG.md`.
+- **Tests:** instrumented (`AppRowAccessibilityTest`), on a made-up app, read as accessibility nodes: "Tag" is offered and opens the sheet; it comes before the moves; the long-click still works, with its label; "Tag" isn't offered in multi-select. All 73 instrumented tests pass on the Pixel.
+- **Checked on the Pixel, through Android's accessibility API and with TalkBack off:** the "Tag" action is on the test app's row, in All and in a tag's view, and performing it opens the sheet. Card 1's new wording showed while touch exploration was on, and went when it was off. The reworded hints weren't seen on screen.
+- **Not done, with TalkBack itself:** opening the sheet with "Tag", in All and in a tag's view; hearing the new card and hints; and double-tap and hold. To be tested by someone who uses TalkBack daily, during the alpha.
 
 ## 9. Check against the hard constraints
 

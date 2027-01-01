@@ -139,6 +139,8 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
         null
     }
     val entrance = rememberGuideEntrance(guide)
+    // With TalkBack, the card and the hints name the "Tag" action, not the gesture.
+    val talkBack = rememberTalkBackOn()
     // The list keeps its place by row, so a card added above would be out of sight.
     LaunchedEffect(guide) { if (guide != null) list.scrollToItem(0) }
 
@@ -216,19 +218,20 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
                 item(key = "guide") {
                     GuideCard(
                         guide,
-                        stringResource(R.string.guide_hold),
+                        stringResource(if (talkBack) R.string.guide_hold_talkback else R.string.guide_hold),
                         entrance,
                         viewModel::skipGuide,
                         Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        example = if (talkBack) stringResource(R.string.guide_hold_talkback_how) else null,
                     )
                 }
             } else if (guideFinished != null &&
                 showLongPressHint(filter, state.showHint, state.loaded, selecting = selection != null)
             ) {
-                item(key = "hint") { Hint(stringResource(R.string.hint_long_press), HintPadding) }
+                item(key = "hint") { Hint(stringResource(if (talkBack) R.string.hint_long_press_talkback else R.string.hint_long_press), HintPadding) }
             }
             if (filter is Filter.Tag && shown.isEmpty()) {
-                item(key = "empty-tag") { Hint(stringResource(R.string.empty_tag), HintPadding) }
+                item(key = "empty-tag") { Hint(stringResource(if (talkBack) R.string.empty_tag_talkback else R.string.empty_tag), HintPadding) }
             }
             itemsIndexed(rows, key = { _, it -> rowKey(it.app.key) }) { index, item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)
