@@ -337,6 +337,34 @@ class AppReconcilerTest {
     }
 
     @Test
+    fun `after a failed refresh, the recheck waits 5 seconds, not 0`() {
+        val clock = FakeClock(0)
+        val check = check(clock)
+        check.refresh(query(), setOf(signal), gone)
+        // Every retry fails too: each is 5 seconds after the last one.
+        for (now in listOf(5_000L, 10_000, 15_000)) {
+            clock.now = now
+            check.refresh(QueryResult.Failed, setOf(signal), gone)
+            assertEquals(now + UNINSTALL_RECHECK_MS, check.nextRecheckAt())
+        }
+        clock.now = 20_000
+        assertEquals(setOf("org.signal"), done(check.refresh(query(), setOf(signal), gone)).deletedPackages)
+        assertNull(check.nextRecheckAt())
+    }
+
+    @Test
+    fun `a successful refresh before the recheck doesn't put it off`() {
+        val clock = FakeClock(0)
+        val check = check(clock)
+        check.refresh(query(), setOf(signal), gone)
+        clock.now = 1_000
+        check.refresh(QueryResult.Failed, setOf(signal), gone)
+        clock.now = 2_000
+        check.refresh(query(), setOf(signal), gone)
+        assertEquals(UNINSTALL_RECHECK_MS, check.nextRecheckAt())
+    }
+
+    @Test
     fun `an aborted refresh between the checks deletes nothing`() {
         val clock = FakeClock(0)
         val check = check(clock)

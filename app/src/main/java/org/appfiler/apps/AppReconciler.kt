@@ -156,21 +156,40 @@ class UninstallCheck(private val reconciler: AppReconciler, private val clock: (
     var notFoundSince: Map<String, Long> = emptyMap()
         private set
 
+    /** No recheck before this, after a refresh that couldn't finish; null after one that did. */
+    private var retryAt: Long? = null
+
     fun refresh(
         query: QueryResult,
         stored: Set<AppKey>,
         lookup: (String) -> PackageState,
         lastOnOtherStorage: Set<String> = emptySet(),
     ): ReconcileResult {
-        val result = reconciler.reconcile(query, stored, lookup, notFoundSince, clock(), lastOnOtherStorage)
-        if (result is ReconcileResult.Done) notFoundSince = result.notFoundSince
+        val now = clock()
+        val result = reconciler.reconcile(query, stored, lookup, notFoundSince, now, lastOnOtherStorage)
+        when (result) {
+            is ReconcileResult.Done -> {
+                notFoundSince = result.notFoundSince
+                retryAt = null
+            }
+            is ReconcileResult.Skipped -> retryAt = now + UNINSTALL_RECHECK_MS
+        }
         return result
     }
 
     fun onStop() {
         notFoundSince = emptyMap()
+        retryAt = null
     }
 
-    /** When the next recheck is due, on the same clock, or null if nothing is pending. */
-    fun nextRecheckAt(): Long? = notFoundSince.values.minOrNull()?.plus(UNINSTALL_RECHECK_MS)
+    /**
+     * When the next recheck is due, on the same clock, or null if nothing is
+     * pending. After a refresh that couldn't finish, the first-NotFound times
+     * are unchanged and may be long past, so it waits [UNINSTALL_RECHECK_MS]
+     * from that refresh instead of running again at once, over and over.
+     */
+    fun nextRecheckAt(): Long? {
+        val due = (notFoundSince.values.minOrNull() ?: return null) + UNINSTALL_RECHECK_MS
+        return maxOf(due, retryAt ?: due)
+    }
 }

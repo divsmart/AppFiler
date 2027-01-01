@@ -108,7 +108,7 @@ Notes:
 - About 5 seconds later, a **full** refresh runs again: query and lookups, with every guard in §3. The package is deleted only if that refresh, at least 5 seconds after the first sighting, finds it `NotFound` again.
 - A refresh triggered sooner by the `LauncherApps` callback doesn't count as the second check, however many times it sees the package missing.
 - If any refresh finds the package installed, in any state, its record is dropped. A later `NotFound` starts again from the beginning.
-- A failed or aborted refresh (§3) deletes nothing and doesn't count as a check. The record stays, and the next successful refresh at least 5 seconds after the first sighting is the second check.
+- A failed or aborted refresh (§3) deletes nothing and doesn't count as a check. The record stays, and the next successful refresh at least 5 seconds after the first sighting is the second check. Until one succeeds, AppFiler tries again every 5 seconds while it's on screen, not in a tight loop.
 - **If AppFiler leaves the screen first** (`ON_STOP`), the scheduled recheck is cancelled and every record is cleared. Nothing is deleted, and the next refresh starts again. The records are held only in memory, so a process death clears them too.
 
 **Where the logic lives.** In one plain-Kotlin class, `AppReconciler`, with no Android imports. Its inputs:
