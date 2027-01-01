@@ -63,6 +63,7 @@ class AppListTest {
         assertTrue("back when selection ends, nothing tagged", showLongPressHint(Filter.All, showHint = true, loaded = true, selecting = false))
         assertFalse("not once something is tagged", showLongPressHint(Filter.All, showHint = false, loaded = true, selecting = false))
         assertFalse("not in a tag view", showLongPressHint(Filter.Tag(1), showHint = true, loaded = true, selecting = false))
+        assertFalse("not in Untagged", showLongPressHint(Filter.Untagged, showHint = true, loaded = true, selecting = false))
         assertFalse("not before the list loads", showLongPressHint(Filter.All, showHint = true, loaded = false, selecting = false))
     }
 

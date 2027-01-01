@@ -38,6 +38,21 @@ class TagViewsTest {
     }
 
     @Test
+    fun `Untagged stays selected while there are tags, and falls back to All without any`() {
+        assertEquals(Filter.Untagged, resolveFilter(Filter.Untagged, listOf(games)))
+        assertEquals(Filter.All, resolveFilter(Filter.Untagged, emptyList()))
+    }
+
+    @Test
+    fun `Untagged lists only the apps without a tag, in the list's order`() {
+        val a = item("a")
+        val b = item("b").copy(tags = listOf("Games"))
+        val c = item("c")
+        assertEquals(listOf(a, c), untaggedApps(listOf(a, b, c)))
+        assertEquals(emptyList<AppListItem>(), untaggedApps(listOf(b)))
+    }
+
+    @Test
     fun `a tag's apps come in the tag's order, gaps allowed, not alphabetically`() {
         val a = item("a")
         val b = item("b")

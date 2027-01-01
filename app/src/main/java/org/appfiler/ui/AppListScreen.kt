@@ -101,8 +101,8 @@ fun AppFilerApp(viewModel: MainViewModel) {
 
 /**
  * The home screen. Under the top bar, once a tag exists, the filter row:
- * "All" shows every launchable app alphabetically; a tag shows its apps in
- * the tag's own order.
+ * "All" shows every launchable app alphabetically, and "Untagged" those
+ * without a tag; a tag shows its apps in the tag's own order.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,6 +119,7 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
     val scope = rememberCoroutineScope()
     val shown = when (filter) {
         Filter.All -> state.apps
+        Filter.Untagged -> untaggedApps(state.apps)
         is Filter.Tag -> state.tagApps[filter.id].orEmpty()
     }
 
@@ -245,6 +246,10 @@ fun AppListScreen(viewModel: MainViewModel, snackbars: SnackbarHostState, onOpen
             }
             if (filter is Filter.Tag && shown.isEmpty()) {
                 item(key = "empty-tag") { Hint(stringResource(if (talkBack) R.string.empty_tag_talkback else R.string.empty_tag), HintPadding) }
+            }
+            // Not when there are no apps to speak of, because the list couldn't be read.
+            if (filter == Filter.Untagged && shown.isEmpty() && state.apps.isNotEmpty()) {
+                item(key = "none-untagged") { Hint(stringResource(R.string.none_untagged), HintPadding) }
             }
             itemsIndexed(rows, key = { _, it -> rowKey(it.app.key) }) { index, item ->
                 val failed = stringResource(R.string.open_app_failed, item.app.label)

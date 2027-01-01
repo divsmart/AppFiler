@@ -26,16 +26,29 @@ import org.appfiler.data.AppKey
 import org.appfiler.data.AppTagEntity
 import org.appfiler.data.TagEntity
 
-/** What the list shows: every app, or one tag's apps in their custom order. */
+/** What the list shows: every app, the apps without any tag, or one tag's apps in their custom order. */
 sealed interface Filter {
     data object All : Filter
+
+    /** Not a tag: it follows from the assignments, so nothing is stored for it. */
+    data object Untagged : Filter
 
     data class Tag(val id: Long) : Filter
 }
 
-/** A selected tag that no longer exists (deleted) falls back to All. */
-fun resolveFilter(filter: Filter, tags: List<TagEntity>): Filter =
-    if (filter is Filter.Tag && tags.none { it.id == filter.id }) Filter.All else filter
+/**
+ * A selected tag that no longer exists (deleted) falls back to All. So does
+ * Untagged once no tag is left: the filter row goes then, and with it the way
+ * back to All.
+ */
+fun resolveFilter(filter: Filter, tags: List<TagEntity>): Filter = when (filter) {
+    Filter.All -> filter
+    Filter.Untagged -> if (tags.isEmpty()) Filter.All else filter
+    is Filter.Tag -> if (tags.none { it.id == filter.id }) Filter.All else filter
+}
+
+/** The apps without any tag, in the order of [apps], the alphabetical list. Hidden apps aren't in it. */
+fun untaggedApps(apps: List<AppListItem>): List<AppListItem> = apps.filter { it.tags.isEmpty() }
 
 /**
  * The tags a row shows: in a tag's view, only the app's other tags, since
@@ -66,7 +79,7 @@ fun appCounts(tags: List<TagEntity>, assignments: List<AppTagEntity>): Map<Long,
 }
 
 /**
- * "All", then every tag in order. One is selected at a time; the selected
+ * "All", "Untagged", then every tag in order. One is selected at a time; the selected
  * chip has a tick, so it doesn't rely on colour alone. TalkBack reads each
  * as a tab, selected or not. The row scrolls sideways when the tags don't fit.
  */
@@ -80,6 +93,7 @@ fun TagFilterRow(tags: List<TagEntity>, filter: Filter, onSelect: (Filter) -> Un
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         FilterChoice(stringResource(R.string.filter_all), filter == Filter.All) { onSelect(Filter.All) }
+        FilterChoice(stringResource(R.string.filter_untagged), filter == Filter.Untagged) { onSelect(Filter.Untagged) }
         tags.forEach { tag ->
             val choice = Filter.Tag(tag.id)
             FilterChoice(tag.name, filter == choice) { onSelect(choice) }

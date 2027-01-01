@@ -114,6 +114,10 @@
 
     <!-- The filter row and tag views. -->
     <string name="filter_all">All</string>
+    <!-- Next to "All": the apps without any tag. Not itself a tag. -->
+    <string name="filter_untagged">Untagged</string>
+    <!-- In that view, when no app is left. -->
+    <string name="none_untagged">Every app has a tag.</string>
     <string name="empty_tag">No apps have this tag yet. Long-press an app in All to add it.</string>
     <!-- The same when TalkBack is on. -->
     <string name="empty_tag_talkback">No apps have this tag yet. In All, open the TalkBack menu on an app (swipe down then right), then choose Actions, then Tag.</string>

@@ -138,13 +138,13 @@ class MainViewModel internal constructor(
     val sheet: StateFlow<SheetUi?> = _sheet.asStateFlow()
 
     /**
-     * The selected tag is kept in the saved state, so it's still selected
+     * The selected view is kept in the saved state, so it's still selected
      * when Android recreates AppFiler after stopping its process in the
      * background. It isn't checked until the first refresh: a tag deleted
      * meanwhile falls back to All then.
      */
-    private val _filter = MutableStateFlow(saved.get<Long>(SAVED_FILTER_TAG)?.let(Filter::Tag) ?: Filter.All)
-    /** All, or the selected tag's view. */
+    private val _filter = MutableStateFlow(savedFilter())
+    /** All, Untagged, or the selected tag's view. */
     val filter: StateFlow<Filter> = _filter.asStateFlow()
 
     private val _selection = MutableStateFlow<Selection?>(null)
@@ -398,9 +398,15 @@ class MainViewModel internal constructor(
         setFilter(resolveFilter(filter, _state.value.tags))
     }
 
+    private fun savedFilter(): Filter = when {
+        saved.get<Boolean>(SAVED_FILTER_UNTAGGED) == true -> Filter.Untagged
+        else -> saved.get<Long>(SAVED_FILTER_TAG)?.let(Filter::Tag) ?: Filter.All
+    }
+
     /** Main thread, as the saved state requires. */
     private fun setFilter(filter: Filter) {
         _filter.value = filter
+        saved[SAVED_FILTER_UNTAGGED] = filter == Filter.Untagged
         saved[SAVED_FILTER_TAG] = (filter as? Filter.Tag)?.id
     }
 
@@ -830,5 +836,6 @@ class MainViewModel internal constructor(
     private companion object {
         const val CALLBACK_DEBOUNCE_MS = 500L
         const val SAVED_FILTER_TAG = "filter_tag"
+        const val SAVED_FILTER_UNTAGGED = "filter_untagged"
     }
 }
