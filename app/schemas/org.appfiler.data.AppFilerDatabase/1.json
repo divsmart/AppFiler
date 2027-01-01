@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "a8f96f931bcbe7d85e90374d7554ef94",
+    "identityHash": "58aef4550b86ddf67839272d494cde16",
     "entities": [
       {
         "tableName": "tag",
@@ -193,11 +193,29 @@
             ]
           }
         ]
+      },
+      {
+        "tableName": "app_on_other_storage",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`package_name` TEXT NOT NULL, PRIMARY KEY(`package_name`))",
+        "fields": [
+          {
+            "fieldPath": "packageName",
+            "columnName": "package_name",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "package_name"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a8f96f931bcbe7d85e90374d7554ef94')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '58aef4550b86ddf67839272d494cde16')"
     ]
   }
 }

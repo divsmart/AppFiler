@@ -24,6 +24,9 @@ enum class Outcome {
     /** NotFound once, or not yet for 5 seconds: hidden, nothing deleted yet. */
     PENDING_UNINSTALL,
 
+    /** NotFound, but last seen on storage that can be taken out, so maybe only ejected: hidden, tags always kept. */
+    OTHER_STORAGE,
+
     /** NotFound again at least 5 seconds after the first time: tags deleted. */
     UNINSTALLED,
 }
@@ -47,6 +50,8 @@ sealed interface ReconcileResult {
         val outcomes: Map<String, Outcome>,
         /** The first-NotFound times to keep for the next refresh. */
         val notFoundSince: Map<String, Long>,
+        /** For each installed package seen now: whether it's on storage that can be taken out. */
+        val onOtherStorage: Map<String, Boolean>,
     ) : ReconcileResult
 }
 
@@ -58,7 +63,9 @@ sealed interface ReconcileResult {
  * An app missing from the query is never taken as uninstalled on that alone.
  * A failed, empty or implausible query changes nothing. A single NotFound
  * deletes nothing: the package must be NotFound again, on a refresh at least
- * [UNINSTALL_RECHECK_MS] after the first.
+ * [UNINSTALL_RECHECK_MS] after the first. And a package last seen on storage
+ * that can be taken out, such as an SD card, is never deleted: Android gives
+ * the same answer for an app on an ejected card as for an uninstalled one.
  */
 class AppReconciler(private val ownPackage: String) {
     fun reconcile(
@@ -67,6 +74,7 @@ class AppReconciler(private val ownPackage: String) {
         lookup: (String) -> PackageState,
         notFoundSince: Map<String, Long>,
         now: Long,
+        lastOnOtherStorage: Set<String> = emptySet(),
     ): ReconcileResult {
         val apps = when (query) {
             QueryResult.Failed -> return ReconcileResult.Skipped(SkipReason.QUERY_FAILED)
@@ -86,6 +94,7 @@ class AppReconciler(private val ownPackage: String) {
         val deleted = mutableSetOf<String>()
         val outcomes = mutableMapOf<String, Outcome>()
         val stillNotFound = mutableMapOf<String, Long>()
+        val onOtherStorage = apps.associateTo(mutableMapOf()) { it.key.packageName to it.onOtherStorage }
 
         for (pkg in missingPackages) {
             when (val state = lookup(pkg)) {
@@ -93,7 +102,9 @@ class AppReconciler(private val ownPackage: String) {
                 PackageState.LookupFailed -> return ReconcileResult.Skipped(SkipReason.LOOKUP_FAILED)
                 PackageState.NotFound -> {
                     val since = notFoundSince[pkg]
-                    if (since != null && now - since >= UNINSTALL_RECHECK_MS) {
+                    if (pkg in lastOnOtherStorage) {
+                        outcomes[pkg] = Outcome.OTHER_STORAGE
+                    } else if (since != null && now - since >= UNINSTALL_RECHECK_MS) {
                         deleted += pkg
                         outcomes[pkg] = Outcome.UNINSTALLED
                     } else {
@@ -101,22 +112,26 @@ class AppReconciler(private val ownPackage: String) {
                         outcomes[pkg] = Outcome.PENDING_UNINSTALL
                     }
                 }
-                is PackageState.Installed -> outcomes[pkg] = when {
-                    state.archived -> Outcome.ARCHIVED
-                    !state.enabled -> Outcome.DISABLED
-                    else -> {
-                        val remap = remapFor(storedByPackage.getValue(pkg), present.filter { it.packageName == pkg })
-                        if (remap == null) {
-                            Outcome.AMBIGUOUS
-                        } else {
-                            remaps += remap
-                            Outcome.REMAPPED
+                is PackageState.Installed -> {
+                    // An archived app has no files, so "internal" says nothing about where it was.
+                    if (state.onOtherStorage || !state.archived) onOtherStorage[pkg] = state.onOtherStorage
+                    outcomes[pkg] = when {
+                        state.archived -> Outcome.ARCHIVED
+                        !state.enabled -> Outcome.DISABLED
+                        else -> {
+                            val remap = remapFor(storedByPackage.getValue(pkg), present.filter { it.packageName == pkg })
+                            if (remap == null) {
+                                Outcome.AMBIGUOUS
+                            } else {
+                                remaps += remap
+                                Outcome.REMAPPED
+                            }
                         }
                     }
                 }
             }
         }
-        return ReconcileResult.Done(remaps, deleted, outcomes, stillNotFound)
+        return ReconcileResult.Done(remaps, deleted, outcomes, stillNotFound, onOtherStorage)
     }
 
     /**
@@ -141,8 +156,13 @@ class UninstallCheck(private val reconciler: AppReconciler, private val clock: (
     var notFoundSince: Map<String, Long> = emptyMap()
         private set
 
-    fun refresh(query: QueryResult, stored: Set<AppKey>, lookup: (String) -> PackageState): ReconcileResult {
-        val result = reconciler.reconcile(query, stored, lookup, notFoundSince, clock())
+    fun refresh(
+        query: QueryResult,
+        stored: Set<AppKey>,
+        lookup: (String) -> PackageState,
+        lastOnOtherStorage: Set<String> = emptySet(),
+    ): ReconcileResult {
+        val result = reconciler.reconcile(query, stored, lookup, notFoundSince, clock(), lastOnOtherStorage)
         if (result is ReconcileResult.Done) notFoundSince = result.notFoundSince
         return result
     }

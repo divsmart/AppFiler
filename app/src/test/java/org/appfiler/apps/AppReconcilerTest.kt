@@ -221,6 +221,57 @@ class AppReconcilerTest {
         assertEquals(ReconcileResult.Skipped(SkipReason.LOOKUP_FAILED), result)
     }
 
+    // Storage that can be taken out, such as an SD card
+
+    private fun cardGone(since: Map<String, Long>, now: Long) = done(
+        reconciler.reconcile(query(), setOf(signal), gone, since, now, lastOnOtherStorage = setOf("org.signal")),
+    )
+
+    @Test
+    fun `an app last seen on a card is never deleted, however often it's NotFound`() {
+        for (now in listOf(0L, UNINSTALL_RECHECK_MS, 1_000_000)) {
+            val result = cardGone(since = mapOf("org.signal" to 0L), now = now)
+            assertNothingChanges(result)
+            assertEquals(Outcome.OTHER_STORAGE, result.outcomes["org.signal"])
+            assertEquals("no recheck is due", emptyMap<String, Long>(), result.notFoundSince)
+        }
+    }
+
+    @Test
+    fun `a card in the phone doesn't protect an app on internal storage`() {
+        val result = done(
+            reconciler.reconcile(
+                query(), setOf(signal), gone, mapOf("org.signal" to 0L), UNINSTALL_RECHECK_MS,
+                lastOnOtherStorage = setOf("org.camera"),
+            ),
+        )
+        assertEquals(setOf("org.signal"), result.deletedPackages)
+    }
+
+    @Test
+    fun `where each installed app is, hidden ones included`() {
+        val card = LaunchableApp(camera, "Camera", onOtherStorage = true)
+        val result = done(
+            reconciler.reconcile(
+                QueryResult.Ok(listOf(LaunchableApp(own, "AppFiler"), card)),
+                setOf(signal),
+                lookupOf("org.signal" to PackageState.Installed(enabled = false, archived = false, onOtherStorage = true)),
+                emptyMap(), 0,
+            ),
+        )
+        assertEquals(mapOf(own.packageName to false, "org.camera" to true, "org.signal" to true), result.onOtherStorage)
+    }
+
+    @Test
+    fun `an archived app on internal storage doesn't say where it was`() {
+        val result = done(
+            reconciler.reconcile(
+                query(), setOf(signal), lookupOf("org.signal" to PackageState.Installed(enabled = true, archived = true)), emptyMap(), 0,
+            ),
+        )
+        assertTrue("org.signal" !in result.onOtherStorage)
+    }
+
     // UninstallCheck: the records between refreshes
 
     private class FakeClock(var now: Long = 0)

@@ -16,7 +16,7 @@ import androidx.room.TypeConverters
  * The exported schema is in app/schemas/ and is committed.
  */
 @Database(
-    entities = [TagEntity::class, AppTagEntity::class, AppTagRemovedEntity::class],
+    entities = [TagEntity::class, AppTagEntity::class, AppTagRemovedEntity::class, OtherStorageEntity::class],
     version = 1,
     exportSchema = true,
 )

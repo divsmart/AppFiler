@@ -77,6 +77,7 @@ Answers to revision 2's questions:
 | Missing. Found, enabled, and the package has several launcher activities in the query, or none | Ambiguous: a multi-icon rename, an app that hid its own icon, or an app mid-update | Hidden. Tags kept. No guess. |
 | `getApplicationInfo` throws `NameNotFoundException` for the first time | **Possibly uninstalled** | Hidden. **Nothing deleted yet.** Recheck in about 5 seconds (decision B, below). |
 | `NameNotFoundException` again, on a full refresh at least 5 seconds later, with AppFiler on screen the whole time | **Uninstalled** (but see the limit below) | Delete its assignments and its removal records. |
+| `NameNotFoundException`, and the app was last seen on **storage that can be taken out**, such as an SD card | Maybe only ejected, failed or not mounted yet: Android gives the same answer as for an uninstall | Hidden. Tags always kept. |
 | `getApplicationInfo` throws anything else | The system couldn't answer | **Abort the whole reconcile**: no changes at all this time (§3). |
 
 Notes:
@@ -92,6 +93,14 @@ Notes:
 - If an update removes an app's `MAIN`/`LAUNCHER` intent filter from its manifest, the app stops being visible, and AppFiler deletes its tags as if it had been uninstalled.
 - The app has no launcher icon at that point, so by the scope rule it can't appear in AppFiler anyway. If a later update brings the icon back, the app comes back untagged.
 - Decided (answer 3): its tags are deleted, after the second check below.
+
+**SD cards, decided by the maintainer on 2027-01-01.** An app on an SD card formatted as internal storage gives `NameNotFoundException` while the card is out, exactly as if it had been uninstalled, and AppFiler can't see the difference without `QUERY_ALL_PACKAGES`. So it goes by where the app was last seen.
+
+- **How it knows.** At each successful refresh, and with every tag it saves, AppFiler notes each tagged app that isn't on the phone's own storage: `ApplicationInfo.storageUuid` differs from `StorageManager.UUID_DEFAULT`, or `FLAG_EXTERNAL_STORAGE` is set. The note goes when the app is seen on internal storage again.
+- **Checked in Android's source** (8, 15 and 16): an app on such a card is installed under `/mnt/expand/<volume ID>/`, and `storageUuid` is made from that ID. For an app on internal storage it's `UUID_DEFAULT`.
+- **Accepted:** an app uninstalled from a card leaves its tags behind, hidden. They come back if it's installed again.
+- **Accepted:** an app moved to a card that is ejected before AppFiler next opens isn't protected. AppFiler last saw it on internal storage.
+- **Not used:** the system's "fully removed" broadcast. It would tell the two cases apart, but it would wake AppFiler in the background and make it keep a note of uninstalls.
 
 **The second check (decision B).** A single `NotFound` never deletes anything.
 
@@ -126,6 +135,7 @@ A small plain-Kotlin `UninstallCheck` holds the first-`NotFound` times between r
 | Real store update *(done by the maintainer when a real update is pending; no step waits for it)* | Update through Accrescent or Obtainium when one is pending | Tags kept |
 | Disabled | `adb shell pm disable-user --user 0 <pkg>` | Hidden from the list and its tags. `adb shell pm enable <pkg>` brings it back with the same tags. *(step 9)* In each tag view, it's back in the same place. |
 | Archived (Android 15+) | `adb shell pm archive <pkg>`, then restore it by reinstalling the APK with `adb install` | Hidden while archived. Back with its tags. **If GrapheneOS refuses `pm archive`** (it can need an installer that supports unarchiving), this case is covered by the reconciler unit test only, and I'll note that in the step. |
+| SD card ejected | Tag an app on an SD card formatted as internal storage, then eject the card, with AppFiler open and again with it closed | Hidden while the card is out, for however long. Back with its tags when the card is. **Not tested on a real card:** the Pixel has no slot. Covered by `AppReconcilerTest` and `EjectedCardTest`, which play Android's answers. |
 | Uninstalled, AppFiler on screen | `adb uninstall <pkg>` while AppFiler shows it | It disappears at once. After about 5 seconds its tags are deleted: reinstalled, it appears untagged. |
 | Uninstalled, AppFiler leaves first | Close AppFiler, `adb uninstall <pkg>`, open AppFiler and press Home within 2 seconds, reinstall the app, open AppFiler | Its tags are still there: the recheck was cancelled and nothing was deleted. |
 | Reinstalled within the 5 seconds | With AppFiler on screen, `adb uninstall <pkg> && adb install <apk>` | Its tags are still there. |
@@ -184,11 +194,15 @@ app_tag_removed                          -- the user removed this tag from this 
   tag_id         INTEGER NOT NULL REFERENCES tag(id) ON DELETE CASCADE
   PRIMARY KEY (package_name, activity_name, tag_id)
   INDEX (tag_id), INDEX (package_name)
+
+app_on_other_storage                     -- last seen on storage that can be taken out (§2)
+  package_name   TEXT PRIMARY KEY
 ```
 
 Why each choice:
 
 - **`app_tag_removed` in v1** (decision 2). In milestone 5, rules and categories never add a tag that has a row here. Recording it from the first build means no hand removal is ever lost, including the alpha testers'. A separate table keeps every "which tags does this app have" query a plain join, with no state filter.
+- **`app_on_other_storage` in v1** (added in place on 2027-01-01, before any release). It holds only package names, and only of apps that have a row in one of the other tables. It isn't a column on `app_tag`, because an undo puts old `app_tag` rows back and must not put back where the app was. A note whose app has no data left goes at the next refresh with no Undo pending.
 - **`source` from v1.** Everything milestone 2 writes is `user`. It's stored as stable text, not an enum ordinal, so reordering the Kotlin enum can never corrupt data. An unknown value read back is an error, not a silent default. Room can't express a `CHECK` constraint on an entity, so the type converter enforces it.
 - **No length limit in the schema** (decision 3). The limit is an app constant (§5). Milestone 6's import must check names with the same validator.
 - **`name_key` rather than `COLLATE NOCASE`.** SQLite's `NOCASE` folds ASCII only, so "Église" and "église" would both pass a `NOCASE` unique index. The key column makes the database enforce the same rule as the Kotlin validator, and a case-only rename still works.

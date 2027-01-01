@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
+import android.os.storage.StorageManager
 import org.appfiler.data.AppKey
 
 /**
@@ -38,7 +39,11 @@ open class InstalledApps(context: Context) {
         }
         QueryResult.Ok(
             infos.map {
-                LaunchableApp(AppKey(it.activityInfo.packageName, it.activityInfo.name), it.loadLabel(pm).toString())
+                LaunchableApp(
+                    key = AppKey(it.activityInfo.packageName, it.activityInfo.name),
+                    label = it.loadLabel(pm).toString(),
+                    onOtherStorage = isOnOtherStorage(it.activityInfo.applicationInfo),
+                )
             },
         )
     } catch (e: Exception) {
@@ -47,7 +52,7 @@ open class InstalledApps(context: Context) {
 
     open fun lookup(packageName: String): PackageState = try {
         val info = applicationInfo(packageName)
-        PackageState.Installed(enabled = info.enabled, archived = isArchived(info))
+        PackageState.Installed(enabled = info.enabled, archived = isArchived(info), onOtherStorage = isOnOtherStorage(info))
     } catch (e: PackageManager.NameNotFoundException) {
         PackageState.NotFound
     } catch (e: Exception) {
@@ -116,3 +121,13 @@ open class InstalledApps(context: Context) {
     private fun isArchived(info: ApplicationInfo): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && info.isArchived
 }
+
+/**
+ * Whether an app is installed anywhere but the phone's own storage: on an SD
+ * card used as internal storage ([ApplicationInfo.storageUuid], which Android
+ * takes from the install path), or moved to one the old way, before Android 6
+ * ([ApplicationInfo.FLAG_EXTERNAL_STORAGE]). Storage that isn't named counts
+ * as other storage, since that's what keeps the tags.
+ */
+internal fun isOnOtherStorage(info: ApplicationInfo): Boolean =
+    info.storageUuid != StorageManager.UUID_DEFAULT || info.flags and ApplicationInfo.FLAG_EXTERNAL_STORAGE != 0

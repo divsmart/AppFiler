@@ -9,7 +9,7 @@ import androidx.room.Query
 import androidx.room.Update
 
 /**
- * Plain reads and writes on the three tables. Only TagRepository (step 5)
+ * Plain reads and writes on the tables. Only TagRepository (step 5)
  * calls these for real, inside transactions that keep the invariant between
  * app_tag and app_tag_removed.
  */
@@ -91,6 +91,28 @@ interface TagDao {
 
     @Query("DELETE FROM app_tag_removed WHERE package_name = :packageName")
     fun deletePackageRemoved(packageName: String): Int
+
+    /** The packages with stored data last seen on storage that can be taken out. */
+    @Query("SELECT package_name FROM app_on_other_storage")
+    fun getOnOtherStorage(): List<String>
+
+    /** Notes the package, if it has stored data and isn't noted yet. */
+    @Query(
+        "INSERT OR IGNORE INTO app_on_other_storage (package_name) SELECT :packageName " +
+            "WHERE EXISTS (SELECT 1 FROM app_tag WHERE package_name = :packageName) " +
+            "OR EXISTS (SELECT 1 FROM app_tag_removed WHERE package_name = :packageName)",
+    )
+    fun noteOnOtherStorage(packageName: String)
+
+    @Query("DELETE FROM app_on_other_storage WHERE package_name = :packageName")
+    fun forgetOnOtherStorage(packageName: String): Int
+
+    /** Drops the notes of packages that have no stored data any more. */
+    @Query(
+        "DELETE FROM app_on_other_storage WHERE package_name NOT IN " +
+            "(SELECT package_name FROM app_tag UNION SELECT package_name FROM app_tag_removed)",
+    )
+    fun forgetUntaggedOnOtherStorage(): Int
 }
 
 /** One row of [TagDao.getStoredApps]. */

@@ -233,11 +233,15 @@ class MainViewModel internal constructor(
     private suspend fun refresh() {
         val next = withContext(worker) {
             val query = installed.query()
-            val result = uninstallCheck.refresh(query, repository.storedApps(), installed::lookup)
+            val result = uninstallCheck.refresh(
+                query, repository.storedApps(), installed::lookup, repository.lastOnOtherStorage(),
+            )
             // If AppFiler left the screen while this ran, change nothing.
             ensureActive()
             if (result is ReconcileResult.Done) {
-                repository.applyReconcile(result.remaps, result.deletedPackages)
+                repository.applyReconcile(
+                    result.remaps, result.deletedPackages, result.onOtherStorage, canForget = undoSlot.pending == null,
+                )
                 // An app moved to a new activity, or gone: a snapshot taken
                 // before would put back rows under its old name.
                 if (result.remaps.isNotEmpty() || result.deletedPackages.isNotEmpty()) withUndoSlot { clear() }

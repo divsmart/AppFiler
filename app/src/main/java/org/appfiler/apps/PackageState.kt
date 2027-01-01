@@ -4,7 +4,11 @@ package org.appfiler.apps
 
 /** What the package manager says about one package. */
 sealed interface PackageState {
-    data class Installed(val enabled: Boolean, val archived: Boolean) : PackageState
+    data class Installed(
+        val enabled: Boolean,
+        val archived: Boolean,
+        val onOtherStorage: Boolean = false,
+    ) : PackageState
 
     /**
      * `NameNotFoundException`: uninstalled, or no longer visible to AppFiler.

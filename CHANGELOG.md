@@ -22,6 +22,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 - Updating, disabling or archiving an app keeps its tags.
 - If an app is renamed inside by an update, or removed, while you're choosing its tags, the tag sheet closes. What you had already tapped is kept.
 - Uninstalling an app removes its tags, once AppFiler is open and has checked twice, a few seconds apart.
+- Ejecting an SD card keeps the tags of the apps on it. Android can't tell AppFiler whether such an app was ejected or uninstalled, so uninstalling an app from a card keeps its tags too, out of sight.
 
 ### Privacy
 - No permissions, and no networking code.

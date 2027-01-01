@@ -9,5 +9,8 @@ import org.appfiler.data.AppKey
  * two launcher icons gives two of these, each tagged separately.
  *
  * The label is read from the system each time and never stored.
+ *
+ * [onOtherStorage]: installed on storage that can be taken out, such as an SD
+ * card, not on the phone's own.
  */
-data class LaunchableApp(val key: AppKey, val label: String)
+data class LaunchableApp(val key: AppKey, val label: String, val onOtherStorage: Boolean = false)

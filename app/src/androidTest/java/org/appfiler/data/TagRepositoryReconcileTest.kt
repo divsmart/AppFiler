@@ -135,6 +135,28 @@ class TagRepositoryReconcileTest {
         assertEquals("a failed reconcile must change nothing", before, dao.getAllAppTags() to dao.getAllRemoved())
     }
 
+    @Test
+    fun onlyAppsWithStoredDataAreNotedAsOnOtherStorage() {
+        val games = create("Games")
+        dao.insertAppTag(AppTagEntity(photo.packageName, photo.activityName, games, 0, TagSource.USER))
+        dao.insertRemoved(AppTagRemovedEntity(other.packageName, other.activityName, games))
+        val onCard = mapOf("org.camera" to true, "org.other" to true, "org.signal" to true)
+
+        repo.applyReconcile(emptyMap(), emptySet(), onCard)
+        assertEquals(setOf("org.camera", "org.other"), repo.lastOnOtherStorage())
+
+        // Tagged later: noted with the tag itself.
+        repo.addTag(listOf(old), games)
+        assertEquals(onCard.keys, repo.lastOnOtherStorage())
+
+        // Missing now (org.camera), back on internal storage (org.other), and untagged (org.signal).
+        repo.deleteTag(games)
+        repo.applyReconcile(emptyMap(), emptySet(), mapOf("org.other" to false), canForget = false)
+        assertEquals("an undo may be pending", setOf("org.camera", "org.signal"), repo.lastOnOtherStorage())
+        repo.applyReconcile(emptyMap(), emptySet(), mapOf("org.other" to false))
+        assertEquals(emptySet<String>(), repo.lastOnOtherStorage())
+    }
+
     private fun assertInvariant() {
         val assigned = dao.getAllAppTags().map { Triple(it.packageName, it.activityName, it.tagId) }.toSet()
         val removed = dao.getAllRemoved().map { Triple(it.packageName, it.activityName, it.tagId) }.toSet()

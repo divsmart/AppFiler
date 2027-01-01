@@ -16,7 +16,21 @@ import org.appfiler.tags.TagNameResult
 class TagRepository(private val db: AppFilerDatabase) {
     private val dao = db.tagDao()
 
-    private fun <T> transaction(block: () -> T): T = db.runInTransaction<T> { block() }
+    /**
+     * The packages on storage that can be taken out, such as an SD card, at
+     * the last refresh. Kept in memory for every app, and noted in the
+     * database only for those with stored data.
+     */
+    private var onOtherStorageNow: Set<String> = emptySet()
+
+    /**
+     * Every change notes, in its own transaction, the apps it gave data to
+     * that are on storage that can be taken out. So a tag is protected from
+     * the moment it's saved, even if the card goes before the next refresh.
+     */
+    private fun <T> transaction(block: () -> T): T = db.runInTransaction<T> {
+        block().also { onOtherStorageNow.forEach(dao::noteOnOtherStorage) }
+    }
 
     /** Creates a tag at the end of the list. Returns its id and the undo. */
     fun createTag(name: TagNameResult.Valid): Pair<Long, UndoAction> = transaction {
@@ -131,6 +145,9 @@ class TagRepository(private val db: AppFilerDatabase) {
     /** Every app with stored data, for the reconciler. */
     fun storedApps(): Set<AppKey> = dao.getStoredApps().mapTo(HashSet()) { AppKey(it.packageName, it.activityName) }
 
+    /** Packages with stored data last seen on storage that can be taken out: never to be deleted as NotFound. */
+    fun lastOnOtherStorage(): Set<String> = dao.getOnOtherStorage().toSet()
+
     /**
      * Applies what the reconciler decided, all or nothing, in one transaction.
      * Not undoable: it follows what the system did, not a user's choice.
@@ -141,13 +158,26 @@ class TagRepository(private val db: AppFilerDatabase) {
      * dropped, so nothing is duplicated and the invariant holds.
      *
      * A deleted package loses every row, for every activity, in both tables.
+     *
+     * [onOtherStorage] says where each installed package is now. A package
+     * that isn't in it keeps its note: it's missing, which is what the note
+     * is for. Notes with no data left go only when [canForget], since a
+     * pending undo may still bring that data back.
      */
-    fun applyReconcile(remaps: Map<AppKey, AppKey>, deletedPackages: Collection<String>): Unit = transaction {
+    fun applyReconcile(
+        remaps: Map<AppKey, AppKey>,
+        deletedPackages: Collection<String>,
+        onOtherStorage: Map<String, Boolean> = emptyMap(),
+        canForget: Boolean = true,
+    ): Unit = transaction {
+        onOtherStorageNow = onOtherStorage.filterValues { it }.keys
+        for ((pkg, other) in onOtherStorage) if (!other) dao.forgetOnOtherStorage(pkg)
         for ((from, to) in remaps) remap(from, to)
         for (pkg in deletedPackages) {
             dao.deletePackageAppTags(pkg)
             dao.deletePackageRemoved(pkg)
         }
+        if (canForget) dao.forgetUntaggedOnOtherStorage()
     }
 
     private fun remap(from: AppKey, to: AppKey) {

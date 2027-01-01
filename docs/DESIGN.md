@@ -41,6 +41,7 @@ API 26 is the floor because three things the design depends on arrived in it: `P
 - **Tag**: a name chosen by the user, with an order and an optional icon or colour.
 - **Assignment**: links an app to a tag. Many-to-many: an app can have any number of tags. Each assignment records its source (user, rule or category) and the app's position within the tag.
 - **Removed tag**: a record that the user removed a tag from an app by hand, so rules and categories never put it back. It's in the schema from version 1.
+- **Apps on other storage**: which of the apps above were last seen on an SD card or other storage that can be taken out. Only their package names, to keep their tags while the card is out.
 - **Rule**: a pattern and a tag, from the rule file.
 - **Launch count**: per app, counting only launches made through AppFiler. Used for "most used" sorting.
 
@@ -60,7 +61,8 @@ Sequence numbers restart when the phone reboots, so the last one is stored with 
 
 - An updated app keeps its tags. If an update renames the app's only launcher activity, the tags move to the new one.
 - A disabled app, or an archived one (Android 15+), is hidden but keeps its tags. Re-enabling or restoring it brings it back where it was.
-- Only a real uninstall removes tags. It's confirmed by asking the package manager about that package: it must report the package as not installed twice, about 5 seconds apart, while AppFiler stays on screen. If AppFiler leaves the screen first, nothing is deleted, and the next refresh starts again.
+- Only an uninstall removes tags. It's confirmed by asking the package manager about that package: it must report the package as not installed twice, about 5 seconds apart, while AppFiler stays on screen. If AppFiler leaves the screen first, nothing is deleted, and the next refresh starts again.
+- An app last seen on an SD card, or any other storage that can be taken out, is hidden when it goes missing and always keeps its tags. Android gives AppFiler the same answer for an ejected app as for an uninstalled one. So an app uninstalled from a card leaves its tags behind, hidden. An app moved to a card that is ejected before AppFiler next opens isn't protected, because AppFiler last saw it on the phone's own storage.
 - A failed or empty query, or one that doesn't include AppFiler itself, changes nothing.
 - Without `QUERY_ALL_PACKAGES`, "not installed" also covers an app that an update has made invisible, by removing its launcher icon. That app loses its tags, after the same two checks. It has no launcher icon at that point, so it couldn't appear in AppFiler anyway.
 
