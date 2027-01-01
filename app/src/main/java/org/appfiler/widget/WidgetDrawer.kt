@@ -44,9 +44,18 @@ object WidgetDrawer {
 
     fun lastDrawn(widgetId: Int): WidgetContent.OfTag? = drawn[widgetId]
 
-    fun forget(widgetIds: IntArray) = widgetIds.forEach { drawn.remove(it) }
+    /** The tag each widget was last drawn with, while this process lives. */
+    private val lastTag = ConcurrentHashMap<Int, Long>()
 
-    /** What to scroll. A widget otherwise keeps both its lists where they are. */
+    fun forget(widgetIds: IntArray) = widgetIds.forEach {
+        drawn.remove(it)
+        lastTag.remove(it)
+    }
+
+    /**
+     * What to scroll. A widget otherwise keeps both its lists where they are,
+     * unless it shows another tag than before: then its apps start at the top.
+     */
     enum class Scroll { NOTHING, APPS_TO_TOP, TAGS_TO_SHOWN }
 
     /** Android asked for the drawing, so the home screen may have nothing to keep if it fails. */
@@ -93,13 +102,18 @@ object WidgetDrawer {
         val read = widgetIds.associateWith(repository::load)
         for ((id, data) in read) {
             val shape = shape(context, id, severalTags = data != null && data.widgetTags.size > 1)
+            val tag = data?.shownTag?.id
+            // In a new process, the stored tag is what it showed, if one is stored.
+            val before = lastTag[id] ?: data?.widget?.selectedTagId
+            val scrolls = if (scroll == Scroll.NOTHING && before != null && tag != before) Scroll.APPS_TO_TOP else scroll
             sendWithFewerIfRefused(iconLimit(context)) { limit ->
                 val content = widgetContent(data, apps, limit)
                 if (!WidgetViews.SENDS_ROWS) {
                     if (content is WidgetContent.OfTag) drawn[id] = content else drawn.remove(id)
                 }
-                manager.updateAppWidget(id, views.build(id, content, shape, scroll))
+                manager.updateAppWidget(id, views.build(id, content, shape, scrolls))
             }
+            if (tag != null) lastTag[id] = tag
             // The service's lists keep their rows until they're told that they
             // changed. The new ones are in [drawn] by now.
             if (!WidgetViews.SENDS_ROWS) {

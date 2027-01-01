@@ -207,6 +207,29 @@ class PlacedWidgetTest {
         assertEquals(column, view.laidOut { tags().firstVisiblePosition })
     }
 
+    @Test
+    fun whenTheSelectedTagIsDeletedTheNextOneStartsAtItsTop() {
+        assumeTrue(WidgetViews.SENDS_ROWS)
+        val ids = manyTags()
+        assertTrue(widgets.selectTag(widgetId, ids[5]))
+        WidgetDrawer.draw(app, intArrayOf(widgetId), WidgetDrawer.Scroll.TAGS_TO_SHOWN)
+        val view = show()
+        waitFor("the widget") { view.laidOut { selected() } == listOf("Tag 5, selected") }
+        view.laidOut { apps().setSelection(30) }
+        assertTrue(view.laidOut { apps().firstVisiblePosition } > 0)
+        db.tagDao().deleteTag(ids[5])
+        WidgetDrawer.draw(app, intArrayOf(widgetId))
+        waitFor("the first tag") { view.laidOut { tags().setSelection(0); selected() } == listOf("Games, selected") }
+        waitFor("its first apps") { view.laidOut { apps().firstVisiblePosition } == 0 }
+
+        // It goes on showing the first tag, but only the change scrolls.
+        view.laidOut { apps().setSelection(30) }
+        val at = view.laidOut { apps().firstVisiblePosition }
+        WidgetDrawer.draw(app, intArrayOf(widgetId))
+        Thread.sleep(700)
+        assertEquals(at, view.laidOut { apps().firstVisiblePosition })
+    }
+
     /** As after a restart: the home screen has a new view, and Android asks for a drawing. */
     @Test
     fun theSelectedTagIsInSightInANewView() {

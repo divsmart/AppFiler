@@ -66,12 +66,13 @@ class WidgetRepository(private val db: AppFilerDatabase) {
 
     /**
      * A tag was tapped in a widget, which shows it from now on. Returns
-     * whether that's another tag than before. A tag that isn't the widget's,
-     * or no longer, changes nothing.
+     * whether that had to be saved. That includes a tag that showed already,
+     * but only for being the first: otherwise another could take its place. A
+     * tag that isn't the widget's, or no longer, changes nothing.
      */
     fun selectTag(widgetId: Int, tagId: Long): Boolean = transaction {
         val data = load(widgetId)
-        if (data == null || tagId !in data.tagIds || data.shownTag?.id == tagId) return@transaction false
+        if (data == null || tagId !in data.tagIds || data.widget.selectedTagId == tagId) return@transaction false
         dao.putWidget(data.widget.copy(selectedTagId = tagId))
         true
     }

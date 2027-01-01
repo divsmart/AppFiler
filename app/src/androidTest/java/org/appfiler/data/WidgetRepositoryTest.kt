@@ -61,13 +61,16 @@ class WidgetRepositoryTest {
         widgets.setTags(2, setOf(games, work))
         fun shown(id: Int) = widgets.load(id)?.shownTag?.name
         assertEquals("at first, the first", "Work", shown(1))
-        assertFalse("it shows already", widgets.selectTag(1, work))
+        assertTrue("it shows already, but only as the first", widgets.selectTag(1, work))
+        assertEquals("so it's saved", work, widgets.load(1)?.widget?.selectedTagId)
         assertTrue(widgets.selectTag(1, games))
         assertFalse(widgets.selectTag(1, games))
         assertEquals("Games", shown(1))
         assertEquals("the other one is as it was", "Work", shown(2))
         db.tagDao().deleteTag(games)
         assertEquals("the first again, once it's deleted", "Work", shown(1))
+        assertTrue("and tapping that one saves it too", widgets.selectTag(1, work))
+        assertEquals(work, widgets.load(1)?.widget?.selectedTagId)
     }
 
     @Test
