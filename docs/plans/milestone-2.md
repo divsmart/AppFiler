@@ -841,7 +841,7 @@ No new code. Any fix this step turns up is its own commit, with its own diff for
   | Update, AppFiler closed | Passed: same tags, same position |
   | Update, AppFiler on screen, in All and in the tag's view | Passed: same tags, same position |
   | Disabled, then enabled | Passed: hidden, then back in its place |
-  | Archived | **Not possible here.** `pm archive` is refused ("No installer found"), so the reconciler unit test covers it, as §2 allows. |
+  | Archived | Partly checked, on 2027-01-01. `pm archive` is refused for an app with no installer on record. With one set, the test app was archived, and AppFiler's lookup reported it as archived, which keeps its tags. Archiving it with tags on, and restoring it, was not checked on the phone; the reconciler unit test covers the rule. |
   | Uninstalled, AppFiler on screen | Passed: hidden at the first reading, 4 seconds later; tags deleted within 8 seconds; untagged once reinstalled |
   | Uninstalled, AppFiler leaves first | Passed: hidden, nothing deleted, tags and position back once reinstalled |
   | Reinstalled within the 5 seconds | Passed: same tags, same position |
@@ -869,6 +869,20 @@ Added by the maintainer on 2027-01-01. When the maintainer tried TalkBack for st
 - **Tests:** instrumented (`AppRowAccessibilityTest`), on a made-up app, read as accessibility nodes: "Tag" is offered and opens the sheet; it comes before the moves; the long-click still works, with its label; "Tag" isn't offered in multi-select. All 73 instrumented tests pass on the Pixel.
 - **Checked on the Pixel, through Android's accessibility API and with TalkBack off:** the "Tag" action is on the test app's row, in All and in a tag's view, and performing it opens the sheet. Card 1's new wording showed while touch exploration was on, and went when it was off. The reworded hints weren't seen on screen.
 - **Not done, with TalkBack itself:** opening the sheet with "Tag", in All and in a tag's view; hearing the new card and hints; and double-tap and hold. To be tested by someone who uses TalkBack daily, during the alpha.
+
+### Step 13b: Fixes from the code reviews
+
+Done on 2027-01-01, each with tests that failed before the fix:
+
+- the tag sheet closes when its app is renamed or removed, or is given another name's tags (§6);
+- tags of apps on an ejected SD card are kept (§2), not tested on a real card;
+- a failed uninstall check is retried every 5 seconds, not in a tight loop (§2);
+- Delete or Rename on a tag that has just gone does nothing, where it crashed;
+- an app's new icon shows after an update (§1). Not checked by eye with a real update.
+
+After them, all 153 JVM tests and 94 instrumented tests pass on the Pixel, lint gives the same one warning, and the release APK and its merged manifest have no permissions.
+
+Two findings were left as they are, by the maintainer's choice: `Guide.kt` uses a core-ktx helper that `IconCache.kt` avoids, and `TagRepository` writes a few rows in two places.
 
 ### Required before the first alpha: a damaged database
 
