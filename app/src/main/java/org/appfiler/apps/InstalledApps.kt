@@ -20,15 +20,16 @@ import org.appfiler.data.AppKey
  * The Android side of finding apps, with no permission: the launcher query
  * that the manifest's <queries> element allows, and per-package lookups.
  * Every failure is mapped to a type, so the reconciler can refuse to act on
- * it. The calls block, so callers run them off the main thread.
+ * it. The calls block, so callers run them off the main thread. Open only so
+ * that tests can play an update that renames an app.
  */
-class InstalledApps(context: Context) {
+open class InstalledApps(context: Context) {
     private val context = context.applicationContext
     private val pm = this.context.packageManager
 
     val ownPackage: String = context.packageName
 
-    fun query(): QueryResult = try {
+    open fun query(): QueryResult = try {
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val infos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
@@ -44,7 +45,7 @@ class InstalledApps(context: Context) {
         QueryResult.Failed
     }
 
-    fun lookup(packageName: String): PackageState = try {
+    open fun lookup(packageName: String): PackageState = try {
         val info = applicationInfo(packageName)
         PackageState.Installed(enabled = info.enabled, archived = isArchived(info))
     } catch (e: PackageManager.NameNotFoundException) {

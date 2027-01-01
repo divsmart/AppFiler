@@ -319,6 +319,14 @@ There's one activity and no navigation library. Screens are switched by state, a
 - **Closing by "Select more apps" or "Add more apps to Games"** is an ordinary close: the sheet's undo is offered, and stays available while selecting.
 - **A Move from the sheet** (in a tag view, step 11) closes the sheet first, which ends its session, so no later tap can restore a position the move has renumbered. If chips were changed in that sheet, **one** undo reverses both, in one transaction: the move, then the whole sheet, back to the exact rows from when it opened, deleting any tag created in it. The snackbar names both: "Moved Signal to position 2 and changed 1 tag · Undo". If the sheet changed nothing, the undo is the move's alone. (Decided by the maintainer on 2026-12-30, after step 11 showed that the move's undo would otherwise replace the sheet's.)
 
+**An app that changes under the sheet.** When a refresh finds that the sheet's app, or any app of a selection's sheet, has left the list (renamed by an update, uninstalled, disabled or archived), the sheet closes and offers no Undo, because its snapshot holds the old name. An Undo still showing from an earlier sheet on that app goes too. (Added on 2027-01-01, after a code review.)
+
+- **What was tapped before is kept.** It was saved at once, so it moves with a renamed app, or follows the uninstall check (§2) like any other tag.
+- **What the person sees:** the sheet closes by itself, and the list shows the app with the tags it has now. In multi-select, the selection stays, without the app that left.
+- **Other undos stay.** Undoing a tag delete must still bring the tag back, with its hidden apps.
+- A sheet doesn't open on an app that left the list just before the long-press.
+- **Tests:** instrumented (`SheetAppGoneTest`), with a made-up list of apps.
+
 **Multi-select.**
 
 - Entered from "Select more apps" or "Add more apps to Games" in the sheet. In selection mode, a tap or a long-press toggles a row. Back or "Cancel" leaves.
@@ -846,6 +854,10 @@ Added by the maintainer on 2027-01-01. When the maintainer tried TalkBack for st
 - **Tests:** instrumented (`AppRowAccessibilityTest`), on a made-up app, read as accessibility nodes: "Tag" is offered and opens the sheet; it comes before the moves; the long-click still works, with its label; "Tag" isn't offered in multi-select. All 73 instrumented tests pass on the Pixel.
 - **Checked on the Pixel, through Android's accessibility API and with TalkBack off:** the "Tag" action is on the test app's row, in All and in a tag's view, and performing it opens the sheet. Card 1's new wording showed while touch exploration was on, and went when it was off. The reworded hints weren't seen on screen.
 - **Not done, with TalkBack itself:** opening the sheet with "Tag", in All and in a tag's view; hearing the new card and hints; and double-tap and hold. To be tested by someone who uses TalkBack daily, during the alpha.
+
+### Required before the first alpha: a damaged database
+
+Found by a code review on 2027-01-01, and not built yet. If SQLite reports that the database is damaged, the SQLite library AppFiler ships deletes the file, and AppFiler starts again empty without a word. Nothing else holds a copy of the tags, by design. **Before the first alpha**, AppFiler must set the damaged file aside instead, and tell the person what happened. It must never delete it silently.
 
 ## 9. Check against the hard constraints
 

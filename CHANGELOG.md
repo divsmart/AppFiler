@@ -20,6 +20,7 @@ What changes for people using AppFiler. Technical detail is in the commit histor
 
 ### How your tags are kept
 - Updating, disabling or archiving an app keeps its tags.
+- If an app is renamed inside by an update, or removed, while you're choosing its tags, the tag sheet closes. What you had already tapped is kept.
 - Uninstalling an app removes its tags, once AppFiler is open and has checked twice, a few seconds apart.
 
 ### Privacy

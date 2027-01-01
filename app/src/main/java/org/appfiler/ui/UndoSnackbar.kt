@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import org.appfiler.R
+import org.appfiler.data.AppKey
 import org.appfiler.data.UndoAction
 
 /** What the undo snackbar says. */
@@ -48,7 +49,13 @@ sealed interface UndoTarget {
     data class Reselect(val selection: Selection) : UndoTarget
 }
 
-data class PendingUndo(val id: Long, val message: UndoMessage, val target: UndoTarget)
+/** [sheetApps] are the apps of the tag sheet it undoes, and empty for any other change. */
+data class PendingUndo(
+    val id: Long,
+    val message: UndoMessage,
+    val target: UndoTarget,
+    val sheetApps: Set<AppKey> = emptySet(),
+)
 
 /**
  * The one pending undo (DESIGN.md: undo instead of confirmations). A new
@@ -67,14 +74,24 @@ class UndoSlot {
     var pending: PendingUndo? = null
         private set
 
-    fun offer(message: UndoMessage, action: UndoAction): PendingUndo = offer(message, UndoTarget.Write(action))
+    fun offer(message: UndoMessage, action: UndoAction, sheetApps: Set<AppKey> = emptySet()): PendingUndo =
+        offer(message, UndoTarget.Write(action), sheetApps)
 
     /** "Selection cancelled": replaces the pending undo, like a change. */
     fun offerReselect(selection: Selection): PendingUndo =
         offer(UndoMessage.SelectionCancelled, UndoTarget.Reselect(selection))
 
-    private fun offer(message: UndoMessage, target: UndoTarget): PendingUndo =
-        PendingUndo(nextId++, message, target).also { pending = it }
+    private fun offer(message: UndoMessage, target: UndoTarget, sheetApps: Set<AppKey> = emptySet()): PendingUndo =
+        PendingUndo(nextId++, message, target, sheetApps).also { pending = it }
+
+    /**
+     * The apps in [gone] left the list: a sheet's undo would write under the
+     * name one of them had, so it goes. Any other undo stays. Undoing a tag
+     * delete, for one, must still bring the tag back.
+     */
+    fun clearSheetUndoOf(gone: Set<AppKey>) {
+        if (pending?.sheetApps.orEmpty().any { it in gone }) pending = null
+    }
 
     /** What to undo, if [id] is still the pending one. Clears the slot. */
     fun take(id: Long): UndoTarget? = pending?.takeIf { it.id == id }?.also { pending = null }?.target

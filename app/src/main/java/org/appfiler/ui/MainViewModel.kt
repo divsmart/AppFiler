@@ -94,8 +94,14 @@ fun tagNamesByApp(tags: List<TagEntity>, assignments: List<AppTagEntity>): Map<A
  * and the uninstall recheck 5 seconds after a first NotFound. ON_STOP cancels
  * all of it and clears the pending uninstall checks.
  */
-class MainViewModel(application: Application, private val saved: SavedStateHandle) : AndroidViewModel(application) {
-    private val installed = InstalledApps(application)
+class MainViewModel internal constructor(
+    application: Application,
+    private val saved: SavedStateHandle,
+    private val installed: InstalledApps,
+) : AndroidViewModel(application) {
+    /** The one Android uses, by reflection. The other lets tests stand in for the system's list of apps. */
+    constructor(application: Application, saved: SavedStateHandle) : this(application, saved, InstalledApps(application))
+
     private val repository = TagRepository(AppFilerDatabase.get(application))
     private val icons = IconCache.get(application)
     private val uninstallCheck = UninstallCheck(AppReconciler(installed.ownPackage), SystemClock::elapsedRealtime)
@@ -172,8 +178,8 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
     private fun <T> withUndoSlot(change: UndoSlot.() -> T): T = undoSlot.change().also { _undo.value = undoSlot.pending }
 
     /** Offers [change]'s undo, if there is one. Runs on [worker]. */
-    private fun offerUndo(change: Pair<UndoMessage, UndoAction>?) {
-        if (change != null) withUndoSlot { offer(change.first, change.second) }
+    private fun offerUndo(change: Pair<UndoMessage, UndoAction>?, sheetApps: Set<AppKey> = emptySet()) {
+        if (change != null) withUndoSlot { offer(change.first, change.second, sheetApps) }
     }
 
     /** The open sheet's session. Only touched on [worker], so taps apply in order. */
@@ -239,13 +245,33 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
             // A failed lookup leaves the query itself usable; a failed, empty
             // or implausible query doesn't, so the last good list stays on screen.
             if (query is QueryResult.Ok && query.apps.any { it.key.packageName == installed.ownPackage }) {
+                val now = query.apps.mapTo(HashSet()) { it.key }
+                val gone = lastApps.mapTo(HashSet()) { it.key } - now
                 lastApps = query.apps
+                endSheetOf(gone)
             }
             lastRefreshFailed = result is ReconcileResult.Skipped
             buildState()
         }
         show(next)
         scheduleRecheck()
+    }
+
+    /**
+     * The apps in [gone] just left the list: renamed by an update, removed,
+     * disabled or archived. An open sheet on any of them holds their old
+     * names, so it closes here, before anything more can be written from it,
+     * and it offers no undo; nor does a sheet closed earlier. What was tapped
+     * before is stored already, and moved with a renamed app. Runs on [worker].
+     */
+    private fun endSheetOf(gone: Set<AppKey>) {
+        if (gone.isEmpty()) return
+        withUndoSlot { clearSheetUndoOf(gone) }
+        if (sheetEdits?.apps.orEmpty().none { it in gone }) return
+        sheetEdits = null
+        sheetTarget = null
+        // A sheet just opened on another app stays; its session is queued behind this.
+        _sheet.update { open -> open?.takeIf { it.header is SheetHeader.App && it.header.item.app.key !in gone } }
     }
 
     /** The list as stored now, without asking the system again. Runs on [worker]. */
@@ -350,10 +376,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         _sheet.update { SheetUi(SheetHeader.App(item), emptyList()) }
         finishGuideStep(GuideStep.OPEN_SHEET)
         // Only a snapshot: the pending undo stays until a chip is tapped.
-        write(readsOnly = true) {
-            sheetTarget = SheetTarget.One(item)
-            sheetEdits = repository.openSheet(listOf(item.app.key))
-        }
+        write(readsOnly = true) { startSheet(SheetTarget.One(item), listOf(item.app.key)) }
     }
 
     /** "Choose tags for 5 apps" or "Choose other tags" in multi-select: the tag sheet for every selected app, with a snapshot of their rows. */
@@ -363,10 +386,15 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         val apps = selectionInListOrder(selected, _state.value.apps)
         if (apps.isEmpty()) return
         _sheet.update { SheetUi(SheetHeader.Selection(apps.size), emptyList()) }
-        write(readsOnly = true) {
-            sheetTarget = SheetTarget.Many(apps)
-            sheetEdits = repository.openSheet(apps)
-        }
+        write(readsOnly = true) { startSheet(SheetTarget.Many(apps), apps) }
+    }
+
+    /** Starts the sheet's session, unless an app left the list since the tap: then no sheet opens. Runs on [worker]. */
+    private fun startSheet(target: SheetTarget, apps: List<AppKey>) {
+        val present = lastApps.mapTo(HashSet()) { it.key }
+        if (!present.containsAll(apps)) return
+        sheetTarget = target
+        sheetEdits = repository.openSheet(apps)
     }
 
     /**
@@ -582,7 +610,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
                     sheet != null -> sheet.message to sheet.undo
                     else -> null
                 }
-                offerUndo(offer)
+                offerUndo(offer, sheet?.apps.orEmpty())
                 after
             }
             show(list)
@@ -623,7 +651,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         _sheet.update { null }
         val carried = _selection.value?.carriedTag
         viewModelScope.launch {
-            val ended = withContext(worker) { endSheet()?.also { offerUndo(it.message to it.undo) } }
+            val ended = withContext(worker) { endSheet()?.also { offerUndo(it.message to it.undo, it.apps) } }
             // "Choose other tags" can add the carried tag too, which is step 4 of the guide.
             if (ended?.forSelection == true && carried in ended.addedTags) finishGuideStep(GuideStep.ADD_TO_APPS)
             if (ended?.forSelection == true) _selection.update { selectionAfterSheet(it, changed = true) }
@@ -641,6 +669,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
         val message: UndoMessage,
         val undo: UndoAction.RestoreSheet,
         val forSelection: Boolean,
+        val apps: Set<AppKey>,
     )
 
     /** Ends the open sheet's session. Returns null if it changed nothing. Runs on [worker]. */
@@ -656,7 +685,7 @@ class MainViewModel(application: Application, private val saved: SavedStateHandl
             is SheetTarget.One -> UndoMessage.SheetChanged(target.item.app.label, changed)
             is SheetTarget.Many -> UndoMessage.SelectionChanged(target.apps.size, changed)
         }
-        return EndedSheet(changed, edits.addedTags(), message, edits.undo(), target is SheetTarget.Many)
+        return EndedSheet(changed, edits.addedTags(), message, edits.undo(), target is SheetTarget.Many, edits.apps.toSet())
     }
 
     /**
